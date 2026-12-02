@@ -3,9 +3,9 @@
 > Issue：https://github.com/starleapstudio/ai-remote-control/issues/1  
 > 分支策略：在 **`dev`** 上直接开发与提交  
 > 提交格式：`feat: #1 <描述>`  
-> 状态：**待人工确认后开工实现**  
-> 前置：Phase 0（`feat: #5`）已合入 `dev`
-
+> 状态：**待 UI 与文末问题确认后开工实现**  
+> 前置：Phase 0（`feat: #5`）已合入 `dev`  
+> UI 设计：[`issue-1-ui.md`](./issue-1-ui.md)（Mac + Win11，需先确认）
 ## 1. 目标与范围
 
 ### In Scope
@@ -32,7 +32,7 @@
 | `server/internal/auth` | 注册/登录/refresh/改密、argon2id、JWT access、refresh 存储与轮换 |
 | `server/internal/device` | 设备 upsert、心跳、在线判定、列表 |
 | `server/internal/ticket` | `session_ticket` 签发/校验/消费 |
-| `server/internal/store` | 存储接口；默认 **SQLite**；配置可切 **Postgres** |
+| `server/internal/store` | 存储接口；**Issue #1 实现 SQLite**（见 §3.1） |
 | `server/internal/httpapi` | 路由、中间件（Bearer、`trace_id`）、错误体 |
 | `server/cmd/iremote-server` | 组装配置与依赖 |
 | `crates/iremote-core` | 错误码、API DTO（与 contracts 对齐） |
@@ -49,7 +49,7 @@
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `IREMOTE_HTTP_ADDR` | `:8080` | 监听地址 |
-| `IREMOTE_DB_URL` | `sqlite://data/iremote.db` | `sqlite://...` 或 `postgres://...` |
+| `IREMOTE_DB_URL` | `sqlite://data/iremote.db` | Issue #1 仅实现 SQLite 文件路径 |
 | `IREMOTE_JWT_SECRET` | （必填，非空） | 签发 access 用 HMAC 密钥 |
 | `IREMOTE_TICKET_SECRET` | （可与 JWT 分开） | ticket HMAC |
 | `IREMOTE_ACCESS_TTL_SEC` | `900` | access 15 分钟 |
@@ -58,7 +58,20 @@
 | `IREMOTE_TICKET_TTL_SEC` | `60` | session_ticket 有效期 |
 | `IREMOTE_CORS_ORIGINS` | `*`（dev） | 后续收紧 |
 
-局域网与公网共用二进制，仅配置不同。
+局域网与公网共用二进制，仅配置不同（含不同的 SQLite 文件路径或以后的远端库）。
+
+### 3.1 数据库怎么选？（原「CI 与 SQLite/Postgres」说明）
+
+服务端要把用户、设备、心跳时间等存下来，必须有一个数据库。两种常见选择：
+
+| | **SQLite** | **PostgreSQL** |
+|---|---|---|
+| 是什么 | 一个本地文件，不另装数据库服务 | 独立数据库进程，常用于公网 VPS |
+| 适合 | 本机开发、家庭局域网单机部署、**CI 自动化测试** | 多实例、运维规范的生产环境 |
+| 和 CI 的关系 | GitHub Actions 里直接跑测试即可，**不必再起数据库容器** | CI 要额外起 Postgres 服务再跑集成测试 |
+
+之前问「CI 以 SQLite 为准」意思是：**自动测试连 SQLite，简单稳定**；不是说产品只能用 SQLite。  
+架构上以后仍可加 Postgres；**Issue #1 只做 SQLite**，公网 VPS 也可以先单机跑 SQLite，不够用了再迁。
 
 ## 4. 数据模型
 
@@ -123,7 +136,7 @@ Access Token claims（初稿）：`sub=user_id`、`username`、`device_id?`、`c
 
 ## 6. Win 进程模型（本 Issue 落地范围）
 
-Windows 上「SCM Service（Session 0）」无法直接画用户托盘。v0.1 采用：
+与 [`issue-1-ui.md`](./issue-1-ui.md) 一致，采用 **方案 A：用户会话 Agent + 托盘**（Windows SCM Service 无法直接画托盘，真正的 `services.msc` 服务留到后续如需锁屏前自启再做）。
 
 ```
 ┌─────────────────────────────────────────┐
@@ -141,9 +154,7 @@ Windows 上「SCM Service（Session 0）」无法直接画用户托盘。v0.1 �
 | 关窗 → 托盘，进程不退 | 要 |
 | 托盘退出 → 停心跳、清资源、进程退出 | 要 |
 | 开机自启（当前用户登录后） | 要 |
-| 真正的 `services.msc` 服务安装 | **可延后到后续小提交**；详设预留 `iremote-agent` 服务名，避免 Session 0 UI 坑。若你确认必须本 Issue 含 SCM，则改为：Service 只跑网络心跳 + 命名管道，UI 单独进程；退出时 UI 通知 Service stop。**默认推荐：本 Issue 先用户会话 Agent，行为满足「无人值守（用户已登录）」**。 |
-
-**待你确认的分叉（见文末）**：A 用户会话 Agent（推荐） / B Service+UI 双进程。
+| `services.msc` 系统服务 | 不做（后续优化） |
 
 本地凭证：DPAPI 加密存 refresh/access（或仅 refresh）。
 
@@ -191,9 +202,8 @@ GET presence(target)
 
 ### 人工
 
-- SQLite 局域网与（若有）Postgres 各走通注册登录
-- Win：登录、关到托盘、任务管理器仍在、托盘退出无残留
-- Mac：登录后看到 Win 在线设备
+- SQLite 下局域网（或本机）走通注册登录
+- Win / Mac UI 对照 [`issue-1-ui.md`](./issue-1-ui.md) 清单
 - 改密后旧客户端 refresh 失败需重新登录
 
 ## 10. 验收对照（Issue #1 AC）
@@ -207,16 +217,21 @@ GET presence(target)
 
 ## 11. 实现顺序建议
 
-1. store + auth API + 测试  
+0. **确认 UI 稿** [`issue-1-ui.md`](./issue-1-ui.md)  
+1. store（SQLite）+ auth API + 测试  
 2. device heartbeat / list / presence + ticket  
 3. Rust HTTP 客户端 + FFI  
-4. Win 托盘壳接上心跳  
-5. Mac 最小 UI  
+4. Win UI（按 UI 稿）+ 心跳 + 托盘  
+5. Mac SwiftUI（按 UI 稿）  
 6. README 补充运行方式与配置  
 
-## 12. 需你确认的问题（确认后开工）
+## 12. 确认进度
 
-1. **Win 进程**：采纳 **A 用户会话 Agent（推荐）**，还是 **B SCM Service + 独立 UI**？  
-2. **Mac UI**：本 Issue 是否必须 SwiftUI 可点界面，还是允许先 `iremote-cli` + 随后补 UI（仍算 #1 未完成）？推荐：**必须最小 SwiftUI**。  
-3. **DB**：MVP 默认只保证 SQLite，Postgres 是否本 Issue 必须可切换？推荐：**接口预留，CI 以 SQLite 为准，Postgres 作手动验证加分项**。  
-4. **ticket 消费**：本 Issue 只签发 + `Validate`，`Consume` 留给 #2——是否同意？
+| # | 问题 | 结论 |
+|---|---|---|
+| 1 | Win 进程 + **UI 稿** | 进程按 **方案 A（用户会话 Agent + 托盘）**；UI 见 `issue-1-ui.md`，**待你确认线框** |
+| 2 | Mac 必须 SwiftUI | **同意** |
+| 3 | 数据库 | **Issue #1 只用 SQLite**（说明见 §3.1）；Postgres 以后再说 |
+| 4 | ticket Consume 留给 #2 | **同意**；本 Issue 签发 + Validate |
+
+**仍待你点头**：`issue-1-ui.md` 页面与文案是否可按此实现；是否还需要 Figma 高保真（默认不需要，线框即可开工）。

@@ -51,7 +51,7 @@
 ## Phase 1 — Issue #1 账号认证、设备注册与在线状态
 
 **开发分支**：`dev`  
-**详设**：`docs/design/issue-1-auth-presence.md`（**待人工确认**后再开工）  
+**详设**：`docs/design/issue-1-auth-presence.md` + UI：`docs/design/issue-1-ui.md`（**待确认 UI 后开工**）  
 **提交格式示例**：`feat: #1 实现注册登录与设备心跳`
 
 ### Checklist — 自动
