@@ -3,25 +3,33 @@ package main
 import (
 	"log"
 	"net/http"
-	"os"
 
-	"github.com/starleapstudio/ai-remote-control/server/internal/health"
+	"github.com/starleapstudio/ai-remote-control/server/internal/auth"
+	"github.com/starleapstudio/ai-remote-control/server/internal/config"
+	"github.com/starleapstudio/ai-remote-control/server/internal/device"
+	"github.com/starleapstudio/ai-remote-control/server/internal/httpapi"
+	"github.com/starleapstudio/ai-remote-control/server/internal/store"
+	"github.com/starleapstudio/ai-remote-control/server/internal/ticket"
 )
 
 func main() {
-	addr := envOr("IREMOTE_HTTP_ADDR", ":8080")
-	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", health.HandleHealthz)
-
-	log.Printf("iremote-server listening on %s (phase0 stub)", addr)
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	cfg, err := config.Load()
+	if err != nil {
 		log.Fatal(err)
 	}
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+	st, err := store.OpenSQLite(cfg.SQLitePath)
+	if err != nil {
+		log.Fatal(err)
 	}
-	return fallback
+	defer st.Close()
+
+	authSvc := auth.NewService(st, cfg)
+	ticketSvc := ticket.NewService(cfg.TicketSecret, cfg.TicketTTL, st)
+	deviceSvc := device.NewService(st, cfg, ticketSvc)
+	srv := httpapi.New(cfg, authSvc, deviceSvc, ticketSvc)
+
+	log.Printf("iremote-server listening on %s sqlite=%s", cfg.HTTPAddr, cfg.SQLitePath)
+	if err := http.ListenAndServe(cfg.HTTPAddr, srv.Handler()); err != nil {
+		log.Fatal(err)
+	}
 }

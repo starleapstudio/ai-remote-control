@@ -3,6 +3,7 @@
 
 # Go
 server/bin/
+server/data/
 *.exe
 *.test
 *.out

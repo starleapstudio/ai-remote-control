@@ -30,8 +30,12 @@ scripts/               # 契约冒烟等脚本
 ```bash
 cd server
 go test ./...
+export IREMOTE_JWT_SECRET='dev-only-change-me-jwt-secret'
+export IREMOTE_SQLITE_PATH='data/iremote.db'
 go run ./cmd/iremote-server
 # curl http://127.0.0.1:8080/healthz
+# API: /api/v1/auth/register|login|refresh|change-password
+#      /api/v1/devices /heartbeat /{id}/presence
 ```
 
 ### 客户端核心（Rust）
