@@ -30,7 +30,7 @@
 | `protocol` | string | 目前仅 `udp` |
 | `ip` | string | 地址 |
 | `port` | uint16 | 端口 |
-| `type` | string | `host` \| `srflx` |
+| `candidate_type` | string | `host` \| `srflx`（避免与消息头 `type` 冲突） |
 | `priority` | uint32 | 优先级（越大越优先） |
 
 ### `conn_state`
