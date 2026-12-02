@@ -51,8 +51,9 @@
 ## Phase 1 — Issue #1 账号认证、设备注册与在线状态
 
 **开发分支**：`dev`  
-**详设**：`docs/design/issue-1-auth-presence.md` + UI：`docs/design/issue-1-ui.md`（**待确认 UI 后开工**）  
-**提交格式示例**：`feat: #1 实现注册登录与设备心跳`
+**详设**：`docs/design/issue-1-auth-presence.md` + UI：`docs/design/issue-1-ui.md`（**已确认，实现中**）  
+**提交格式示例**：`feat: #1 实现注册登录与设备心跳`  
+**UX 备注**：控制端「连接远控」→ P2P 进度窗 → 成功直开画面（跨 #1/#2/#4 接线）
 
 ### Checklist — 自动
 

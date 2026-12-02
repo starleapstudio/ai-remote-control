@@ -3,10 +3,9 @@
 > Issue：https://github.com/starleapstudio/ai-remote-control/issues/1  
 > 分支策略：在 **`dev`** 上直接开发与提交  
 > 提交格式：`feat: #1 <描述>`  
-> 状态：**待 UI 与文末问题确认后开工实现**  
+> 状态：**UI 已确认，开工实现中**  
 > 前置：Phase 0（`feat: #5`）已合入 `dev`  
-> UI 设计：[`issue-1-ui.md`](./issue-1-ui.md)（Mac + Win11，需先确认）
-## 1. 目标与范围
+> UI 设计：[`issue-1-ui.md`](./issue-1-ui.md)（控制端 / 被控端 + 连接进度窗）## 1. 目标与范围
 
 ### In Scope
 
@@ -23,7 +22,7 @@
 - 采集/编码/解码/键鼠（#3/#4）
 - 密码找回、SSO、RBAC、设备分组
 - 休眠唤醒、关屏
-- 「正在被控制」完整态（#2 建连后联动；本 Issue 预留 UI 文案位即可）
+- 完整 P2P 打洞与远控画面（#2/#3/#4）；本 Issue 控制端需有 **进度窗壳**，步骤 1 取票可跑通（见 UI 文）
 
 ## 2. 模块与目录
 
@@ -225,13 +224,13 @@ GET presence(target)
 5. Mac SwiftUI（按 UI 稿）  
 6. README 补充运行方式与配置  
 
-## 12. 确认进度
+## 12. 确认进度（已锁定）
 
 | # | 问题 | 结论 |
 |---|---|---|
-| 1 | Win 进程 + **UI 稿** | 进程按 **方案 A（用户会话 Agent + 托盘）**；UI 见 `issue-1-ui.md`，**待你确认线框** |
-| 2 | Mac 必须 SwiftUI | **同意** |
-| 3 | 数据库 | **Issue #1 只用 SQLite**（说明见 §3.1）；Postgres 以后再说 |
-| 4 | ticket Consume 留给 #2 | **同意**；本 Issue 签发 + Validate |
-
-**仍待你点头**：`issue-1-ui.md` 页面与文案是否可按此实现；是否还需要 Figma 高保真（默认不需要，线框即可开工）。
+| 1 | Win 进程 + UI | **方案 A**；UI 按 `issue-1-ui.md`（含控制端/被控端区分） |
+| 2 | Mac SwiftUI | **必须** |
+| 3 | 数据库 | **仅 SQLite**（§3.1） |
+| 4 | ticket Consume | **留给 #2** |
+| 5 | 连接 UX | 「连接远控」→ P2P 进度窗 → 成功自动开画面，**无二次确认**；#1 先进度窗+步骤1 |
+| 6 | 高保真 | **后续再做** |
