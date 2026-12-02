@@ -1,9 +1,9 @@
 # IRemote v0.1 MVP Roadmap
 
 > 依据：`docs/architecture.md` + GitHub Issues #1–#5  
-> 工作方式：每阶段先出详细设计 → **人工确认** → 独立分支实现/测试 → 合主线 → 下一阶段  
-> 分支命名：`feat/issue-<id>-<name>` 或 Phase 0 用 `chore/phase0-monorepo-ci`
-
+> 工作方式：每阶段先出详细设计 → **人工确认** → 在 **`dev`** 上实现/测试 → 再视情况合 `main`  
+> 分支：日常开发与提交统一在 **`dev`**（不再为每 Issue 强制建长生命周期功能分支）  
+> 提交格式：`feat: #<issue-id> <简述>`（例：`feat: #1 实现登录与设备心跳`）
 ## 总验收（Release v0.1）
 
 **自动**
@@ -26,7 +26,7 @@
 
 **目标**：可编译的空舱 + 统一契约 + PR 门禁，不实现业务逻辑。
 
-**建议分支**：`chore/phase0-monorepo-ci`
+**提交**：`feat: #5 monorepo 骨架、契约与 CI 门禁`（在 `dev`）
 
 ### Checklist — 自动
 
@@ -37,10 +37,10 @@
 
 ### Checklist — 人工
 
-- [ ] 确认目录结构与 UniFFI（Mac）边界文件位置（`crates/iremote-ffi` + `apps/macos`）
-- [ ] 确认 `apps/agent-win` 中 Service / 托盘进程划分占位（Phase 0 仅为可编译 stub）
-- [ ] 确认 CI 所需 runner（当前 Ubuntu；Win 真机/自托管 runner 延后）
-- [ ] 确认 Phase 0 合入主线后方可开 Issue #1 详设
+- [x] 确认目录结构与 UniFFI（Mac）边界文件位置（`crates/iremote-ffi` + `apps/macos`）
+- [x] 确认 `apps/agent-win` 中 Service / 托盘进程划分占位（Phase 0 仅为可编译 stub；真身见 #1 详设）
+- [x] 确认 CI 所需 runner（当前 Ubuntu；Win 真机/自托管 runner 延后）
+- [x] Phase 0 已在 `dev`；Issue #1 详设见 `docs/design/issue-1-auth-presence.md`
 
 ### 退出标准
 
@@ -50,8 +50,9 @@
 
 ## Phase 1 — Issue #1 账号认证、设备注册与在线状态
 
-**分支**：`feat/issue-sub1-auth-presence`  
-**详设**：`docs/design/issue-1-auth-presence.md`（待写，确认后再开工）
+**开发分支**：`dev`  
+**详设**：`docs/design/issue-1-auth-presence.md`（**待人工确认**后再开工）  
+**提交格式示例**：`feat: #1 实现注册登录与设备心跳`
 
 ### Checklist — 自动
 
@@ -77,8 +78,9 @@ Issue #1 Acceptance Criteria 全部勾选；契约中 auth/presence 字段冻结
 
 ## Phase 2 — Issue #2 信令、P2P 打洞与 E2E 通道
 
-**分支**：`feat/issue-sub2-p2p-signaling`  
-**详设**：`docs/design/issue-2-p2p-signaling.md`（待写）
+**开发分支**：`dev`  
+**详设**：`docs/design/issue-2-p2p-signaling.md`（待写）  
+**提交格式示例**：`feat: #2 ...`
 
 ### Checklist — 自动
 
@@ -103,8 +105,9 @@ Issue #2 AC 勾选；`SendVideoPacket` / `SendInputPacket` 通道抽象可用（
 
 ## Phase 3 — Issue #3 Win11 采集与硬编发送
 
-**分支**：`feat/issue-sub3-win-capture-encode`  
-**详设**：`docs/design/issue-3-win-capture-encode.md`（待写）
+**开发分支**：`dev`  
+**详设**：`docs/design/issue-3-win-capture-encode.md`（待写）  
+**提交格式示例**：`feat: #3 ...`
 
 ### Checklist — 自动
 
@@ -128,8 +131,9 @@ Issue #3 AC 勾选；输出码流可被 Phase 4 解码器消费。
 
 ## Phase 4 — Issue #4 macOS 解码渲染与键鼠 ↔ Win 注入
 
-**分支**：`feat/issue-sub4-mac-decode-input`  
-**详设**：`docs/design/issue-4-mac-decode-input.md`（待写）
+**开发分支**：`dev`  
+**详设**：`docs/design/issue-4-mac-decode-input.md`（待写）  
+**提交格式示例**：`feat: #4 ...`
 
 ### Checklist — 自动
 
@@ -151,8 +155,9 @@ Issue #4 AC 勾选；打通「登录→在线→打洞→出画→键鼠」主�
 
 ## Phase 5 — Issue #5 测试基线收口、Mock/弱网与真机清单
 
-**分支**：`test/issue-sub5-e2e-harness`  
-**详设**：`docs/design/issue-5-e2e-harness.md`（待写）
+**开发分支**：`dev`  
+**详设**：`docs/design/issue-5-e2e-harness.md`（待写；骨架部分已由 `feat: #5` 完成）  
+**提交格式示例**：`feat: #5 ...`
 
 ### Checklist — 自动
 
@@ -185,12 +190,11 @@ Phase 0 ──► Phase 1 ──► Phase 2 ──► Phase 3 ──┐
 
 ## 每阶段固定流程（人工门禁）
 
-1. 基于主线建分支  
-2. 编写该 Issue `docs/design/issue-N-*.md`（接口、状态机、错误码、测试计划）  
-3. **你确认详设**  
-4. 实现 + 单测/集成测试 + 静态检查  
-5. 输出：变更摘要、测试结果、未覆盖/需真机项  
-6. Review 合主线 → 更新本 roadmap 勾选 → 开下一阶段详设
+1. 在 `dev` 上编写该 Issue `docs/design/issue-N-*.md`  
+2. **你确认详设**（含文末待定问题）  
+3. 在 `dev` 实现 + 单测/集成测试 + 静态检查；提交信息：`feat: #<id> ...`  
+4. 输出：变更摘要、测试结果、未覆盖/需真机项  
+5. 更新本 roadmap 勾选 → 开下一阶段详设；需要时再合入 `main`
 
 ## 明确延后（不进 v0.1 checklist）
 

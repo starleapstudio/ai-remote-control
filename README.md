@@ -50,4 +50,6 @@ python3 scripts/check_contracts.py
 
 ## 当前分支节奏
 
-按 `roadmap.md`：Phase 0 骨架合入后 → Issue #1 详设确认 → 再实现业务。
+- 日常开发在 **`dev`**
+- 提交格式：`feat: #<issue-id> <简述>`
+- 按 `roadmap.md`：详设确认 → 实现 → 再开下一阶段

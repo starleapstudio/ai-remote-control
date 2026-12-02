@@ -1,7 +1,8 @@
 # Phase 0 详设 — Monorepo 骨架、契约与 CI
 
-> 分支：`chore/phase0-monorepo-ci`  
-> 状态：实现完成，待人工确认 checklist 后合主线  
+> 开发分支：`dev`  
+> 提交：`feat: #5 monorepo 骨架、契约与 CI 门禁`  
+> 状态：已完成并落在 `dev`  
 > 依据：`docs/architecture.md`、`roadmap.md` Phase 0
 
 ## 1. 目标与非目标
