@@ -25,6 +25,7 @@ enum Screen {
     Server,
     Auth,
     Devices,
+    ChangePassword,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,6 +66,9 @@ struct ControllerApp {
     auth_mode: AuthMode,
     password: String,
     password2: String,
+    old_password: String,
+    new_password: String,
+    new_password2: String,
     status: String,
     busy: bool,
     devices: Vec<DeviceSummary>,
@@ -85,6 +89,9 @@ impl ControllerApp {
             auth_mode: AuthMode::Login,
             password: String::new(),
             password2: String::new(),
+            old_password: String::new(),
+            new_password: String::new(),
+            new_password2: String::new(),
             status: String::new(),
             busy: false,
             devices: Vec::new(),
@@ -228,6 +235,7 @@ impl eframe::App for ControllerApp {
                 Screen::Server => self.ui_server(ui),
                 Screen::Auth => self.ui_auth(ui),
                 Screen::Devices => self.ui_devices(ui),
+                Screen::ChangePassword => self.ui_change_password(ui),
             }
         });
     }
@@ -307,6 +315,12 @@ impl ControllerApp {
             if ui.button("刷新").clicked() {
                 self.refresh_devices();
             }
+            if ui.button("改密").clicked() {
+                self.old_password.clear();
+                self.new_password.clear();
+                self.new_password2.clear();
+                self.screen = Screen::ChangePassword;
+            }
             if ui.button("退出登录").clicked() {
                 self.client.clear_tokens();
                 self.cfg.refresh_token.clear();
@@ -372,6 +386,44 @@ impl ControllerApp {
         if !self.status.is_empty() {
             ui.colored_label(egui::Color32::YELLOW, &self.status);
         }
+    }
+
+    fn ui_change_password(&mut self, ui: &mut egui::Ui) {
+        ui.heading("修改密码");
+        ui.label("旧密码");
+        ui.add(egui::TextEdit::singleline(&mut self.old_password).password(true));
+        ui.label("新密码");
+        ui.add(egui::TextEdit::singleline(&mut self.new_password).password(true));
+        ui.label("确认新密码");
+        ui.add(egui::TextEdit::singleline(&mut self.new_password2).password(true));
+        if !self.status.is_empty() {
+            ui.colored_label(egui::Color32::RED, &self.status);
+        }
+        ui.horizontal(|ui| {
+            if ui.button("返回").clicked() {
+                self.screen = Screen::Devices;
+                self.status.clear();
+            }
+            if ui
+                .add_enabled(!self.busy, egui::Button::new("确认修改"))
+                .clicked()
+            {
+                if self.new_password != self.new_password2 {
+                    self.status = "两次新密码不一致".into();
+                } else {
+                    match self
+                        .client
+                        .change_password(&self.old_password, &self.new_password)
+                    {
+                        Ok(()) => {
+                            self.status = "密码已修改，其他端可能需重新登录".into();
+                            self.screen = Screen::Devices;
+                        }
+                        Err(e) => self.status = e.message(),
+                    }
+                }
+            }
+        });
     }
 
     fn ui_progress(&mut self, ui: &mut egui::Ui, progress: ConnectProgress) {

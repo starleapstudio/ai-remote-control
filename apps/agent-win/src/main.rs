@@ -32,6 +32,7 @@ enum Screen {
     Server,
     Auth,
     Status,
+    ChangePassword,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,9 @@ struct AgentApp {
     auth_mode: AuthMode,
     password: String,
     password2: String,
+    old_password: String,
+    new_password: String,
+    new_password2: String,
     status_line: String,
     online: bool,
     controlled: bool,
@@ -68,6 +72,9 @@ impl AgentApp {
             auth_mode: AuthMode::Login,
             password: String::new(),
             password2: String::new(),
+            old_password: String::new(),
+            new_password: String::new(),
+            new_password2: String::new(),
             status_line: String::new(),
             online: false,
             controlled: false,
@@ -205,6 +212,7 @@ impl eframe::App for AgentApp {
                 Screen::Server => self.ui_server(ui, ctx),
                 Screen::Auth => self.ui_auth(ui),
                 Screen::Status => self.ui_status(ui, ctx),
+                Screen::ChangePassword => self.ui_change_password(ui),
             }
         });
     }
@@ -324,6 +332,12 @@ impl AgentApp {
             if ui.button("隐藏到后台").clicked() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             }
+            if ui.button("改密").clicked() {
+                self.old_password.clear();
+                self.new_password.clear();
+                self.new_password2.clear();
+                self.screen = Screen::ChangePassword;
+            }
             if ui.button("退出登录").clicked() {
                 self.logout();
             }
@@ -338,6 +352,44 @@ impl AgentApp {
             "硬编探测： {:?}",
             iremote_media_win::probe_hw_encoder()
         ));
+    }
+
+    fn ui_change_password(&mut self, ui: &mut egui::Ui) {
+        ui.heading("修改密码");
+        ui.label("旧密码");
+        ui.add(egui::TextEdit::singleline(&mut self.old_password).password(true));
+        ui.label("新密码");
+        ui.add(egui::TextEdit::singleline(&mut self.new_password).password(true));
+        ui.label("确认新密码");
+        ui.add(egui::TextEdit::singleline(&mut self.new_password2).password(true));
+        if !self.status_line.is_empty() {
+            ui.colored_label(egui::Color32::RED, &self.status_line);
+        }
+        ui.horizontal(|ui| {
+            if ui.button("返回").clicked() {
+                self.screen = Screen::Status;
+                self.status_line.clear();
+            }
+            if ui
+                .add_enabled(!self.busy, egui::Button::new("确认修改"))
+                .clicked()
+            {
+                if self.new_password != self.new_password2 {
+                    self.status_line = "两次新密码不一致".into();
+                } else {
+                    match self
+                        .client
+                        .change_password(&self.old_password, &self.new_password)
+                    {
+                        Ok(()) => {
+                            self.status_line = "密码已修改".into();
+                            self.screen = Screen::Status;
+                        }
+                        Err(e) => self.status_line = e.message(),
+                    }
+                }
+            }
+        });
     }
 }
 

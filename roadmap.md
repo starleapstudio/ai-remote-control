@@ -1,8 +1,8 @@
 # IRemote v0.1 MVP Roadmap
 
 > 依据：`docs/architecture.md` + GitHub Issues #1–#5  
-> 工作方式：每阶段先出详细设计 → **人工确认** → 在 **`dev`** 上实现/测试 → 再视情况合 `main`  
-> 分支：日常开发与提交统一在 **`dev`**（不再为每 Issue 强制建长生命周期功能分支）  
+> 工作方式：详设 → 在 **`dev`** 上实现 + **自动化测试** → 人工验收 **延后到 MVP 统一联调**（仅真机/NAT 等必须人工项）  
+> 分支：日常开发与提交统一在 **`dev`**  
 > 提交格式：`feat: #<issue-id> <简述>`（例：`feat: #1 实现登录与设备心跳`）
 ## 总验收（Release v0.1）
 
@@ -51,17 +51,17 @@
 ## Phase 1 — Issue #1 账号认证、设备注册与在线状态
 
 **开发分支**：`dev`  
-**详设**：`docs/design/issue-1-auth-presence.md` + UI：`docs/design/issue-1-ui.md`（**已确认，实现中**）  
+**详设**：`docs/design/issue-1-auth-presence.md` + UI：`docs/design/issue-1-ui.md`（**功能已落地，人工延后**）  
 **提交格式示例**：`feat: #1 实现注册登录与设备心跳`  
 **UX 备注**：角色=控制端/被控端（平台分别为 macOS/Win11）；控制端含进度窗+远控画面窗；被控端含被控提示窗（跨 #1/#2/#4）
 
 ### Checklist — 自动
 
-- [ ] 注册 / 登录 / refresh / 改密 API 单测与集成测试通过
-- [ ] 非法/过期/篡改 token → `401` + 稳定错误码
-- [ ] 心跳更新 `online`；停跳超过阈值 → `offline`
-- [ ] presence：在线返回 `session_ticket`；离线/无权限有明确错误；过期或已消费 ticket 拒绝
-- [ ] 关键路径带 `trace_id` / `device_id` 结构化日志字段
+- [x] 注册 / 登录 / refresh / 改密 API 单测与集成测试通过
+- [x] 非法/过期/篡改 token → `401` + 稳定错误码
+- [x] 心跳更新 `online`；停跳超过阈值 → `offline`
+- [x] presence：在线返回 `session_ticket`；离线/无权限有明确错误；过期或已消费 ticket 拒绝
+- [x] 关键路径带 `trace_id` / `device_id` 结构化日志字段
 
 ### Checklist — 人工
 
@@ -80,14 +80,14 @@ Issue #1 Acceptance Criteria 全部勾选；契约中 auth/presence 字段冻结
 ## Phase 2 — Issue #2 信令、P2P 打洞与 E2E 通道
 
 **开发分支**：`dev`  
-**详设**：`docs/design/issue-2-p2p-signaling.md`（待写）  
+**详设**：`docs/design/issue-2-p2p-signaling.md`（实现中）  
 **提交格式示例**：`feat: #2 ...`
 
 ### Checklist — 自动
 
-- [ ] 信令编解码与状态机单测：`idle→authenticating→signaling→punching→connected|failed|disconnected`
-- [ ] 无效 ticket / 乱序重复信令不导致死锁（幂等/丢弃）
-- [ ] 本地回环或双进程模拟：打洞成功后双向收发 AES-GCM 载荷
+- [x] 信令编解码与状态机单测：`idle→authenticating→signaling→punching→connected|failed|disconnected`
+- [x] 无效 ticket / 乱序重复信令不导致死锁（幂等/丢弃）
+- [x] 本地回环或双进程模拟：打洞成功后双向收发 AES-GCM 载荷
 - [ ] 超时失败错误码与重连（新 `session_id`）单测
 - [ ] 静默超时 → `disconnected` 并释放资源
 

@@ -176,3 +176,60 @@ func TestRefreshRotationAndOfflinePresence(t *testing.T) {
 		t.Fatalf("missing device status=%d body=%v", code, body)
 	}
 }
+
+func TestChangePasswordAndOfflinePresence(t *testing.T) {
+	h := setupServer(t)
+	_, body := doJSON(t, h, http.MethodPost, "/api/v1/auth/register", map[string]string{
+		"username": "carol",
+		"password": "password1",
+	}, "")
+	access := body["access_token"].(string)
+	refresh := body["refresh_token"].(string)
+
+	code, body := doJSON(t, h, http.MethodPost, "/api/v1/auth/change-password", map[string]string{
+		"old_password": "password1",
+		"new_password": "password2",
+	}, access)
+	if code != http.StatusNoContent {
+		t.Fatalf("change password status=%d body=%v", code, body)
+	}
+
+	code, _ = doJSON(t, h, http.MethodPost, "/api/v1/auth/refresh", map[string]string{
+		"refresh_token": refresh,
+	}, "")
+	if code != 401 {
+		t.Fatalf("refresh after password change should fail, status=%d", code)
+	}
+
+	code, body = doJSON(t, h, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"username":    "carol",
+		"password":    "password2",
+		"client_type": "windows",
+		"device_id":   "win-old",
+	}, "")
+	if code != 200 {
+		t.Fatalf("login with new password status=%d body=%v", code, body)
+	}
+	winAccess := body["access_token"].(string)
+	_, _ = doJSON(t, h, http.MethodPost, "/api/v1/devices/heartbeat", map[string]any{
+		"device_id":    "win-old",
+		"hostname":     "OLD",
+		"client_type":  "windows",
+		"candidates":   []any{},
+		"timestamp_ms": time.Now().UnixMilli(),
+	}, winAccess)
+
+	code, body = doJSON(t, h, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"username":    "carol",
+		"password":    "password2",
+		"client_type": "macos",
+		"device_id":   "mac-carol",
+	}, "")
+	macAccess := body["access_token"].(string)
+
+	time.Sleep(3 * time.Second) // heartbeat timeout in setupServer is 2s
+	code, body = doJSON(t, h, http.MethodGet, "/api/v1/devices/win-old/presence", nil, macAccess)
+	if code != 409 || body["code"] != "device_offline" {
+		t.Fatalf("expected offline presence, status=%d body=%v", code, body)
+	}
+}
