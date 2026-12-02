@@ -1,0 +1,10 @@
+[package]
+name = "iremote-input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Keyboard/mouse protocol helpers (stubs)"
+
+[dependencies]
+iremote-core = { path = "../iremote-core" }
+serde = { version = "1", features = ["derive"] }

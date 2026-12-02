@@ -1,0 +1,31 @@
+# Rust
+**/target/
+
+# Go
+server/bin/
+*.exe
+*.test
+*.out
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*.iml
+
+# Env / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Build / coverage
+coverage/
+*.lcov
+dist/
+build/
+
+# UniFFI generated (future)
+apps/macos/Generated/
+crates/iremote-ffi/generated/

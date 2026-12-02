@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "session_id": "sess_01JTEST0000000000000000000",
+  "frame_id": 42,
+  "frag_index": 0,
+  "frag_total": 1,
+  "is_keyframe": true,
+  "timestamp_ms": 1733126400100,
+  "payload_hex": "0000000167"
+}

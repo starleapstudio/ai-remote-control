@@ -1,0 +1,9 @@
+[package]
+name = "iremote-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Signaling client, STUN, hole punching, encrypted UDP channel (stubs)"
+
+[dependencies]
+iremote-core = { path = "../iremote-core" }

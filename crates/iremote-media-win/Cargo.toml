@@ -1,0 +1,8 @@
+[package]
+name = "iremote-media-win"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Windows capture + hardware encode stubs"
+
+[dependencies]

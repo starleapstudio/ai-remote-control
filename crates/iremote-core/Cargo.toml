@@ -1,0 +1,10 @@
+[package]
+name = "iremote-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared protocol types, error codes, and state machine stubs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
