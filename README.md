@@ -16,9 +16,10 @@ macOS 控制端通过 P2P 远控 Windows 被控端（v0.1 MVP）。
 ```
 contracts/             # OpenAPI、错误码、信令/媒体/输入字段、测试向量
 server/                # Go 信令/认证服务
-crates/                # Rust workspace（core / net / input / media / ffi）
-apps/agent-win/        # Win 被控端（Service + 托盘，后续 Issue 填充）
-apps/macos/            # macOS SwiftUI 壳（占位；经 UniFFI 调 Rust）
+crates/                # Rust workspace（core / net / input / media / ffi / app-common）
+apps/controller/       # 控制端功能 UI（egui；角色=控制端）
+apps/agent-win/        # 被控端功能 UI（egui；角色=被控端）
+apps/macos/            # SwiftUI 壳迁移说明
 scripts/               # 契约冒烟等脚本
 .github/workflows/     # CI
 ```
@@ -38,12 +39,18 @@ go run ./cmd/iremote-server
 #      /api/v1/devices /heartbeat /{id}/presence
 ```
 
-### 客户端核心（Rust）
+### 客户端（Rust）
 
 ```bash
 cargo fmt
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+
+# 控制端（角色：控制端；v0.1 面向 macOS）
+cargo run -p iremote-controller
+
+# 被控端（角色：被控端；v0.1 面向 Win11）
+cargo run -p iremote-agent
 ```
 
 ### 契约冒烟

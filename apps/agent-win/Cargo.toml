@@ -1,13 +1,18 @@
 [package]
-name = "agent-win"
+name = "iremote-agent"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Windows agent placeholder (Service + tray come in later phases)"
+description = "IRemote 被控端 (v0.1: Windows 11; egui UI + background heartbeat)"
 
 [[bin]]
-name = "agent-win"
+name = "iremote-agent"
 path = "src/main.rs"
 
 [dependencies]
+iremote-core = { path = "../../crates/iremote-core" }
+iremote-net = { path = "../../crates/iremote-net" }
+iremote-app-common = { path = "../../crates/iremote-app-common" }
 iremote-media-win = { path = "../../crates/iremote-media-win" }
+eframe = { version = "0.29", default-features = true }
+egui = "0.29"

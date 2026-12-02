@@ -1,8 +1,9 @@
 # Issue #1 UI 设计 — 控制端 & 被控端
 
 > 配套详设：[`issue-1-auth-presence.md`](./issue-1-auth-presence.md)  
-> 状态：**按角色语义修订中**（先功能、后视觉；高保真后续再做）  
-> 视觉原则：工具型桌面应用；v0.1 先可用，再优化观感
+> 状态：**结构已确认；功能 UI 实现中**（先功能、后视觉；高保真后续再做）  
+> 视觉原则：工具型桌面应用；v0.1 先可用，再优化观感  
+> 实现备注：Issue #1 桌面壳暂用 **Rust/egui**（`iremote-controller` / `iremote-agent`）对齐本稿；SwiftUI 控制端壳见 `apps/macos` 迁移说明。
 
 ---
 

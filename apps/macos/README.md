@@ -1,13 +1,23 @@
-# macOS Controller（SwiftUI 壳）
+# IRemote 控制端 — macOS 壳
 
-Phase 0 仅占位，不要求在 CI 编译 Xcode 工程。
+## 当前可运行实现
 
-## 预定边界
+v0.1 功能 UI 暂由 Rust/egui 实现，便于与被控端、服务端联调：
 
-| 层 | 位置 | 职责 |
-|---|---|---|
-| UI | 本目录（后续 Xcode / SwiftPM） | 登录、设备列表、远控窗口、状态展示 |
-| FFI | `crates/iremote-ffi` | UniFFI 导出 Rust 核心 API |
-| 核心 | `crates/iremote-core` / `iremote-net` / `iremote-media-mac` / `iremote-input` | 协议、网络、解码、输入 |
+```bash
+cargo run -p iremote-controller
+```
 
-Issue #1 起再引入最小 SwiftUI 工程与 UniFFI 生成物目录（见仓库根 `.gitignore` 中的 `Generated/`）。
+应用标题与文案为 **「IRemote 控制端」**（角色语义），平台说明为当前支持 macOS。
+
+## SwiftUI 迁移（后续）
+
+按详设，控制端最终为 **SwiftUI + UniFFI/`iremote-ffi`**：
+
+| 层 | 位置 |
+|---|---|
+| UI | 本目录 SwiftUI |
+| FFI | `crates/iremote-ffi` |
+| 网络/协议 | `iremote-net` / `iremote-core` |
+
+本目录后续补充 Xcode/SwiftPM 工程；在 SwiftUI 壳就绪前，请使用 `iremote-controller` 验收 Issue #1 控制端流程（登录、设备列表、连接进度窗步骤 1）。

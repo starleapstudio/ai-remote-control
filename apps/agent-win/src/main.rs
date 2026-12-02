@@ -1,12 +1,348 @@
-//! Windows agent entrypoint placeholder.
-//!
-//! Phase 0 builds on all OSes so CI can compile the workspace.
-//! Real Service + tray UI arrives with Issue #1+.
+//! IRemote 被控端 — v0.1 功能 UI（egui）。
+//! 角色：被控端；当前支持平台：Windows 11。
+//! 关窗后继续心跳（隐藏窗口）；「退出被控端」结束进程。
+//! 系统托盘图标在后续补齐；当前用隐藏窗口 + 任务栏/程序坞恢复。
 
-fn main() {
-    println!(
-        "agent-win phase0 stub; hw_encoder_probe={:?}; media_win_supported={}",
-        iremote_media_win::probe_hw_encoder(),
-        iremote_media_win::platform_supported()
-    );
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use eframe::egui;
+use iremote_app_common::{hostname, load_config, save_config, AppConfig};
+use iremote_core::ClientRole;
+use iremote_net::ApiClient;
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([520.0, 420.0])
+            .with_title("IRemote 被控端"),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "IRemote 被控端",
+        options,
+        Box::new(|_cc| Ok(Box::new(AgentApp::new()))),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Screen {
+    Server,
+    Auth,
+    Status,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AuthMode {
+    Login,
+    Register,
+}
+
+struct AgentApp {
+    role: ClientRole,
+    cfg: AppConfig,
+    client: ApiClient,
+    screen: Screen,
+    auth_mode: AuthMode,
+    password: String,
+    password2: String,
+    status_line: String,
+    online: bool,
+    controlled: bool,
+    busy: bool,
+    heartbeat_stop: Option<Arc<AtomicBool>>,
+}
+
+impl AgentApp {
+    fn new() -> Self {
+        let role = ClientRole::Agent;
+        let cfg = load_config(role);
+        let client = ApiClient::new(&cfg.server_url);
+        Self {
+            role,
+            cfg,
+            client,
+            screen: Screen::Server,
+            auth_mode: AuthMode::Login,
+            password: String::new(),
+            password2: String::new(),
+            status_line: String::new(),
+            online: false,
+            controlled: false,
+            busy: false,
+            heartbeat_stop: None,
+        }
+    }
+
+    fn save(&self) {
+        let _ = save_config(self.role, &self.cfg);
+    }
+
+    fn stop_heartbeat(&mut self) {
+        if let Some(flag) = self.heartbeat_stop.take() {
+            flag.store(true, Ordering::SeqCst);
+        }
+        self.online = false;
+    }
+
+    fn start_heartbeat(&mut self) {
+        self.stop_heartbeat();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.heartbeat_stop = Some(stop.clone());
+        let mut client = ApiClient::new(&self.cfg.server_url);
+        if let (Some(a), Some(r)) = (self.client.access_token(), self.client.refresh_token()) {
+            client.set_tokens(&iremote_core::TokenPair {
+                access_token: a.to_string(),
+                refresh_token: r.to_string(),
+                expires_in: 900,
+            });
+        }
+        let device_id = self.cfg.device_id.clone();
+        let host = hostname();
+        let role = self.role;
+        thread::spawn(move || {
+            while !stop.load(Ordering::SeqCst) {
+                if let Err(e) = client.heartbeat(&device_id, &host, role) {
+                    // try refresh once
+                    if e.code() == "unauthorized" {
+                        let _ = client.refresh();
+                        let _ = client.heartbeat(&device_id, &host, role);
+                    }
+                }
+                for _ in 0..15 {
+                    if stop.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    thread::sleep(Duration::from_secs(1));
+                }
+            }
+        });
+        self.online = true;
+    }
+
+    fn do_login(&mut self) {
+        self.busy = true;
+        self.status_line.clear();
+        self.client = ApiClient::new(&self.cfg.server_url);
+        match self.client.login(
+            &self.cfg.username,
+            &self.password,
+            self.role,
+            &self.cfg.device_id,
+        ) {
+            Ok(pair) => {
+                self.cfg.refresh_token = pair.refresh_token;
+                self.save();
+                self.start_heartbeat();
+                self.screen = Screen::Status;
+                self.status_line = "已登录，正在保持在线".into();
+            }
+            Err(e) => self.status_line = e.message(),
+        }
+        self.busy = false;
+    }
+
+    fn do_register(&mut self) {
+        self.busy = true;
+        self.status_line.clear();
+        self.client = ApiClient::new(&self.cfg.server_url);
+        match self.client.register(&self.cfg.username, &self.password) {
+            Ok(_) => {
+                // register returns tokens but windows needs device binding via login
+                match self.client.login(
+                    &self.cfg.username,
+                    &self.password,
+                    self.role,
+                    &self.cfg.device_id,
+                ) {
+                    Ok(pair) => {
+                        self.cfg.refresh_token = pair.refresh_token;
+                        self.save();
+                        self.start_heartbeat();
+                        self.screen = Screen::Status;
+                        self.status_line = "注册并登录成功".into();
+                    }
+                    Err(e) => self.status_line = e.message(),
+                }
+            }
+            Err(e) => self.status_line = e.message(),
+        }
+        self.busy = false;
+    }
+
+    fn logout(&mut self) {
+        self.stop_heartbeat();
+        self.client.clear_tokens();
+        self.cfg.refresh_token.clear();
+        self.save();
+        self.screen = Screen::Auth;
+        self.password.clear();
+        self.status_line = "已退出登录".into();
+    }
+}
+
+impl eframe::App for AgentApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // Hide-on-close: keep process for heartbeat (tray substitute).
+        ctx.input(|i| {
+            if i.viewport().close_requested() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+        });
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("IRemote 被控端");
+                ui.weak("被控端");
+                ui.label("· 当前平台支持：Windows 11");
+            });
+            ui.separator();
+
+            match self.screen {
+                Screen::Server => self.ui_server(ui, ctx),
+                Screen::Auth => self.ui_auth(ui),
+                Screen::Status => self.ui_status(ui, ctx),
+            }
+        });
+    }
+}
+
+impl AgentApp {
+    fn ui_server(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.label("安装被控端后保持在线，即可被控制端远程连接。");
+        ui.label("被控端当前仅支持 Windows 11。");
+        ui.add_space(8.0);
+        ui.label("服务器地址");
+        ui.text_edit_singleline(&mut self.cfg.server_url);
+        if !self.status_line.is_empty() {
+            ui.colored_label(egui::Color32::RED, &self.status_line);
+        }
+        if ui
+            .add_enabled(!self.busy, egui::Button::new("保存并继续"))
+            .clicked()
+        {
+            if self.cfg.server_url.trim().is_empty() {
+                self.status_line = "请填写服务器地址".into();
+            } else {
+                self.client = ApiClient::new(&self.cfg.server_url);
+                self.save();
+                self.screen = Screen::Auth;
+                self.status_line.clear();
+            }
+        }
+        if ui.button("显示窗口（若已隐藏）").clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+    }
+
+    fn ui_auth(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(format!("服务器: {}", self.cfg.server_url));
+            if ui.button("更改").clicked() {
+                self.screen = Screen::Server;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.auth_mode, AuthMode::Login, "登录");
+            ui.selectable_value(&mut self.auth_mode, AuthMode::Register, "注册");
+        });
+        ui.label("用户名");
+        ui.text_edit_singleline(&mut self.cfg.username);
+        ui.label("密码");
+        ui.add(egui::TextEdit::singleline(&mut self.password).password(true));
+        if self.auth_mode == AuthMode::Register {
+            ui.label("确认密码");
+            ui.add(egui::TextEdit::singleline(&mut self.password2).password(true));
+        }
+        if !self.status_line.is_empty() {
+            ui.colored_label(egui::Color32::RED, &self.status_line);
+        }
+        let label = if self.auth_mode == AuthMode::Login {
+            "登录并保持后台运行"
+        } else {
+            "注册并登录"
+        };
+        if ui
+            .add_enabled(!self.busy, egui::Button::new(label))
+            .clicked()
+        {
+            if self.auth_mode == AuthMode::Register {
+                if self.password != self.password2 {
+                    self.status_line = "两次密码不一致".into();
+                } else {
+                    self.do_register();
+                }
+            } else {
+                self.do_login();
+            }
+        }
+        ui.label("关闭窗口后仍保持运行（心跳）；请用「退出被控端」结束进程。");
+    }
+
+    fn ui_status(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.label(format!("账号：{}", self.cfg.username));
+        ui.label(format!("本机：{}", hostname()));
+        ui.label(format!("设备 ID：{}", self.cfg.device_id));
+        ui.label(format!(
+            "在线状态：{}",
+            if self.online {
+                "● 在线（心跳正常）"
+            } else {
+                "○ 离线"
+            }
+        ));
+        ui.label(format!(
+            "远控状态：{}",
+            if self.controlled {
+                "正在被控制"
+            } else {
+                "空闲（等待控制端连接）"
+            }
+        ));
+        if self.controlled {
+            ui.group(|ui| {
+                ui.colored_label(
+                    egui::Color32::from_rgb(220, 120, 40),
+                    "本机桌面正由控制端远程操作",
+                );
+                ui.label("预留：Esc 快速结束被控（后续版本）");
+                if ui.button("断开远控").clicked() {
+                    self.controlled = false;
+                    self.status_line = "已请求断开（完整断开在 #2 接线）".into();
+                }
+            });
+        }
+        ui.add_space(8.0);
+        if !self.status_line.is_empty() {
+            ui.label(&self.status_line);
+        }
+        ui.horizontal(|ui| {
+            if ui.button("隐藏到后台").clicked() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            }
+            if ui.button("退出登录").clicked() {
+                self.logout();
+            }
+            if ui.button("退出被控端").clicked() {
+                self.stop_heartbeat();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                // Force process exit after close command.
+                std::process::exit(0);
+            }
+        });
+        ui.label(format!(
+            "硬编探测： {:?}",
+            iremote_media_win::probe_hw_encoder()
+        ));
+    }
+}
+
+impl Drop for AgentApp {
+    fn drop(&mut self) {
+        self.stop_heartbeat();
+    }
 }

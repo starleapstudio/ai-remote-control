@@ -1,4 +1,8 @@
-//! Shared protocol primitives for IRemote (Phase 0 stubs).
+//! Shared protocol primitives for IRemote.
+
+mod api;
+
+pub use api::*;
 
 use serde::Deserialize;
 

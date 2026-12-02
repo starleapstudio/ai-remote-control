@@ -7,7 +7,9 @@ members = [
     "crates/iremote-media-win",
     "crates/iremote-media-mac",
     "crates/iremote-ffi",
+    "crates/iremote-app-common",
     "apps/agent-win",
+    "apps/controller",
 ]
 
 [workspace.package]

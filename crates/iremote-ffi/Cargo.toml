@@ -3,7 +3,8 @@ name = "iremote-ffi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "UniFFI boundary for macOS SwiftUI shell (placeholder)"
+description = "FFI boundary for macOS SwiftUI 控制端 shell"
 
 [dependencies]
 iremote-core = { path = "../iremote-core" }
+iremote-net = { path = "../iremote-net" }
