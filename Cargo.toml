@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/iremote-core",
+    "crates/iremote-net",
+    "crates/iremote-input",
+    "crates/iremote-media-win",
+    "crates/iremote-media-mac",
+    "crates/iremote-ffi",
+    "apps/agent-win",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/starleapstudio/ai-remote-control"

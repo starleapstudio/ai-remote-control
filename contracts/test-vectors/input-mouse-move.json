@@ -1,0 +1,8 @@
+{
+  "seq": 10,
+  "timestamp_ms": 1733126400200,
+  "kind": "mouse",
+  "type": "move",
+  "norm_x": 0.5,
+  "norm_y": 0.5
+}

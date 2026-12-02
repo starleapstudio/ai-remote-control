@@ -1,0 +1,336 @@
+openapi: 3.0.3
+info:
+  title: IRemote Signaling API
+  version: 0.1.0
+  description: |
+    v0.1 控制面 API 初稿（Phase 0 契约）。
+    服务端仅认证、设备在线与信令辅助，不做媒体中继。
+servers:
+  - url: http://localhost:8080
+    description: Local / LAN
+paths:
+  /api/v1/auth/register:
+    post:
+      summary: Register username/password
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '409':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/login:
+    post:
+      summary: Login
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/refresh:
+    post:
+      summary: Refresh tokens
+      operationId: refresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/auth/change-password:
+    post:
+      summary: Change password
+      operationId: changePassword
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Updated
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/devices/heartbeat:
+    post:
+      summary: Device heartbeat / presence
+      operationId: heartbeat
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeartbeatRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeartbeatResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/devices:
+    get:
+      summary: List devices for current account
+      operationId: listDevices
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeviceSummary'
+        '401':
+          $ref: '#/components/responses/Error'
+  /api/v1/devices/{target_device_id}/presence:
+    get:
+      summary: Query presence and obtain session_ticket
+      operationId: getPresence
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: target_device_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresenceResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          description: Device offline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/signaling:
+    get:
+      summary: WebSocket signaling endpoint
+      operationId: signalingWS
+      description: Upgrade to WebSocket; message schema in contracts/signaling/messages.md
+      security:
+        - bearerAuth: []
+      responses:
+        '101':
+          description: Switching Protocols
+  /healthz:
+    get:
+      summary: Liveness
+      operationId: healthz
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  schemas:
+    ErrorBody:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: See contracts/errors/error-codes.md
+        message:
+          type: string
+        trace_id:
+          type: string
+    RegisterRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+    LoginRequest:
+      type: object
+      required: [username, password, client_type]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        device_id:
+          type: string
+          description: Stable device id; required for windows agent, optional for macos
+        client_type:
+          type: string
+          enum: [macos, windows]
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    ChangePasswordRequest:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password:
+          type: string
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, expires_in]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        expires_in:
+          type: integer
+          description: Access token lifetime in seconds
+    HeartbeatRequest:
+      type: object
+      required: [device_id, candidates, timestamp_ms]
+      properties:
+        device_id:
+          type: string
+        hostname:
+          type: string
+        os_version:
+          type: string
+        arch:
+          type: string
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateSummary'
+        timestamp_ms:
+          type: integer
+          format: int64
+    HeartbeatResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [online]
+    CandidateSummary:
+      type: object
+      required: [protocol, ip, port, type]
+      properties:
+        protocol:
+          type: string
+          enum: [udp]
+        ip:
+          type: string
+        port:
+          type: integer
+        type:
+          type: string
+          enum: [host, srflx]
+    DeviceSummary:
+      type: object
+      required: [device_id, client_type, status, last_seen_at]
+      properties:
+        device_id:
+          type: string
+        hostname:
+          type: string
+        client_type:
+          type: string
+          enum: [macos, windows]
+        status:
+          type: string
+          enum: [online, offline]
+        last_seen_at:
+          type: string
+          format: date-time
+    PresenceResponse:
+      type: object
+      required: [device_id, status, last_seen_at]
+      properties:
+        device_id:
+          type: string
+        status:
+          type: string
+          enum: [online, offline]
+        last_seen_at:
+          type: string
+          format: date-time
+        session_ticket:
+          type: string
+          description: Present only when status=online and caller authorized
+        session_id:
+          type: string
+        ticket_ttl_sec:
+          type: integer

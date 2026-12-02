@@ -1,0 +1,10 @@
+{
+  "type": "conn_offer",
+  "session_id": "sess_01JTEST0000000000000000000",
+  "seq": 1,
+  "timestamp_ms": 1733126400000,
+  "session_ticket": "ticket_placeholder_not_for_prod",
+  "from_device_id": "mac-device-1",
+  "to_device_id": "win-device-1",
+  "e2e_pub": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+}

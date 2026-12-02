@@ -1,0 +1,13 @@
+[package]
+name = "agent-win"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Windows agent placeholder (Service + tray come in later phases)"
+
+[[bin]]
+name = "agent-win"
+path = "src/main.rs"
+
+[dependencies]
+iremote-media-win = { path = "../../crates/iremote-media-win" }

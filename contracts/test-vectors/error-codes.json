@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "codes": [
+    "ok",
+    "invalid_request",
+    "unauthorized",
+    "forbidden",
+    "not_found",
+    "conflict",
+    "ticket_invalid",
+    "device_offline",
+    "peer_offline",
+    "signal_timeout",
+    "stun_failed",
+    "punch_timeout",
+    "symmetric_or_cgnat_suspected",
+    "udp_blocked",
+    "crypto_or_ticket",
+    "no_hw_encoder",
+    "internal_error"
+  ]
+}
