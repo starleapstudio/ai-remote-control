@@ -103,8 +103,8 @@ Issue #2 AC 勾选；`SendVideoPacket` / `SendInputPacket` 通道抽象可用（
 
 ## Phase 3 — Issue #3 Win11 采集与硬编发送
 
-**分支**：`feat/issue-sub3-win-capture-encode`  
-**详设**：`docs/design/issue-3-win-capture-encode.md`（待写）
+**分支**：`cursor/issue-3-win-capture-encode-ace5`（对齐 `feat/issue-sub3-win-capture-encode`）  
+**详设**：[`docs/design/issue-3-win-capture-encode.md`](docs/design/issue-3-win-capture-encode.md)（**已写，待人工确认**）
 
 ### Checklist — 自动
 
@@ -115,6 +115,7 @@ Issue #2 AC 勾选；`SendVideoPacket` / `SendInputPacket` 通道抽象可用（
 
 ### Checklist — 人工
 
+- [ ] **确认 Issue #3 详设**（确认前不大规模实现 DXGI/硬编）
 - [ ] 真机：连续采集无泄漏；改分辨率后能恢复
 - [ ] 默认 30 FPS 档可维持；控制端（或抓包工具）可解出 H.264
 - [ ] 丢包/强制 IDR 后花屏恢复可接受
