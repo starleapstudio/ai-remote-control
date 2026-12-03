@@ -1,5 +1,7 @@
 # Rust
 **/target/
+# Local cargo overrides (e.g. registry mirrors); do not commit machine-specific config
+.cargo/
 
 # Go
 server/bin/

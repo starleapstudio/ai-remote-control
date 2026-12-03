@@ -1,15 +1,24 @@
-//! Networking: control-plane HTTP client, signaling types, P2P crypto channel.
+//! Networking: control-plane HTTP, signaling WS, UDP punch, E2E crypto.
 
 mod api_client;
 mod channel;
+mod connect;
 mod crypto_channel;
+mod punch;
 mod session;
 mod signaling;
+mod ws;
 
 pub use api_client::{ApiClient, ApiError};
 pub use channel::{DataChannel, NullChannel};
+pub use connect::{
+    accept_agent, connect_controller, ConnectError, EstablishedSession, ProgressEvent,
+    ProgressStatus, ProgressStepKind,
+};
 pub use crypto_channel::{
     ChannelType, CryptoError, CryptoSession, EncryptedPipeChannel, KeyPair, MemoryPipe,
 };
+pub use punch::{HostCandidate, PunchError, PunchSocket};
 pub use session::SessionMachine;
 pub use signaling::SignalMessage;
+pub use ws::{SignalingSocket, WsError};

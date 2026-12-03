@@ -4,6 +4,7 @@
 //! 系统托盘图标在后续补齐；当前用隐藏窗口 + 任务栏/程序坞恢复。
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -11,7 +12,7 @@ use std::time::Duration;
 use eframe::egui;
 use iremote_app_common::{hostname, load_config, save_config, AppConfig};
 use iremote_core::ClientRole;
-use iremote_net::ApiClient;
+use iremote_net::{accept_agent, ApiClient};
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -55,8 +56,18 @@ struct AgentApp {
     status_line: String,
     online: bool,
     controlled: bool,
+    control_detail: String,
     busy: bool,
     heartbeat_stop: Option<Arc<AtomicBool>>,
+    accept_stop: Option<Arc<AtomicBool>>,
+    accept_rx: Option<Receiver<AcceptMsg>>,
+}
+
+enum AcceptMsg {
+    Waiting(String),
+    Connected(String),
+    Failed(String),
+    Idle(String),
 }
 
 impl AgentApp {
@@ -78,8 +89,11 @@ impl AgentApp {
             status_line: String::new(),
             online: false,
             controlled: false,
+            control_detail: String::new(),
             busy: false,
             heartbeat_stop: None,
+            accept_stop: None,
+            accept_rx: None,
         }
     }
 
@@ -92,6 +106,96 @@ impl AgentApp {
             flag.store(true, Ordering::SeqCst);
         }
         self.online = false;
+    }
+
+    fn stop_accept(&mut self) {
+        if let Some(flag) = self.accept_stop.take() {
+            flag.store(true, Ordering::SeqCst);
+        }
+        self.accept_rx = None;
+        self.controlled = false;
+    }
+
+    fn start_accept_loop(&mut self) {
+        self.stop_accept();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.accept_stop = Some(stop.clone());
+        let (tx, rx) = mpsc::channel();
+        self.accept_rx = Some(rx);
+
+        let server = self.cfg.server_url.clone();
+        let device_id = self.cfg.device_id.clone();
+        let access = self.client.access_token().unwrap_or_default().to_string();
+        let refresh = self.client.refresh_token().unwrap_or_default().to_string();
+
+        thread::spawn(move || {
+            let mut client = ApiClient::new(&server);
+            client.set_tokens(&iremote_core::TokenPair {
+                access_token: access.clone(),
+                refresh_token: refresh,
+                expires_in: 900,
+            });
+            while !stop.load(Ordering::SeqCst) {
+                let _ = tx.send(AcceptMsg::Waiting("信令已就绪，等待控制端发起连接…".into()));
+                let token = client
+                    .access_token()
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| access.clone());
+                match accept_agent(&server, &token, &device_id, Duration::from_secs(30), |_| {}) {
+                    Ok(sess) => {
+                        let _ = tx.send(AcceptMsg::Connected(format!(
+                            "已连接控制端 peer={}",
+                            sess.peer
+                        )));
+                        // Hold "session" until stop — v0.1 just marks controlled.
+                        while !stop.load(Ordering::SeqCst) {
+                            thread::sleep(Duration::from_millis(200));
+                        }
+                        let _ = tx.send(AcceptMsg::Idle("会话结束".into()));
+                    }
+                    Err(e) => {
+                        let msg = e.to_string();
+                        if msg.contains("signal_timeout") {
+                            // idle wait timeout — loop again
+                            continue;
+                        }
+                        let _ = tx.send(AcceptMsg::Failed(msg));
+                        thread::sleep(Duration::from_secs(2));
+                    }
+                }
+            }
+        });
+    }
+
+    fn poll_accept(&mut self, ctx: &egui::Context) {
+        let mut msgs = Vec::new();
+        if let Some(rx) = &self.accept_rx {
+            while let Ok(m) = rx.try_recv() {
+                msgs.push(m);
+            }
+        }
+        for m in msgs {
+            match m {
+                AcceptMsg::Waiting(s) => {
+                    self.controlled = false;
+                    self.control_detail = s;
+                }
+                AcceptMsg::Connected(s) => {
+                    self.controlled = true;
+                    self.control_detail = s;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+                AcceptMsg::Failed(s) => {
+                    self.control_detail = s;
+                }
+                AcceptMsg::Idle(s) => {
+                    self.controlled = false;
+                    self.control_detail = s;
+                }
+            }
+            ctx.request_repaint();
+        }
     }
 
     fn start_heartbeat(&mut self) {
@@ -143,6 +247,7 @@ impl AgentApp {
                 self.cfg.refresh_token = pair.refresh_token;
                 self.save();
                 self.start_heartbeat();
+                self.start_accept_loop();
                 self.screen = Screen::Status;
                 self.status_line = "已登录，正在保持在线".into();
             }
@@ -168,6 +273,7 @@ impl AgentApp {
                         self.cfg.refresh_token = pair.refresh_token;
                         self.save();
                         self.start_heartbeat();
+                        self.start_accept_loop();
                         self.screen = Screen::Status;
                         self.status_line = "注册并登录成功".into();
                     }
@@ -180,6 +286,7 @@ impl AgentApp {
     }
 
     fn logout(&mut self) {
+        self.stop_accept();
         self.stop_heartbeat();
         self.client.clear_tokens();
         self.cfg.refresh_token.clear();
@@ -192,6 +299,7 @@ impl AgentApp {
 
 impl eframe::App for AgentApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_accept(ctx);
         // Hide-on-close: keep process for heartbeat (tray substitute).
         ctx.input(|i| {
             if i.viewport().close_requested() {
@@ -311,6 +419,9 @@ impl AgentApp {
                 "空闲（等待控制端连接）"
             }
         ));
+        if !self.control_detail.is_empty() {
+            ui.label(&self.control_detail);
+        }
         if self.controlled {
             ui.group(|ui| {
                 ui.colored_label(
@@ -319,8 +430,9 @@ impl AgentApp {
                 );
                 ui.label("预留：Esc 快速结束被控（后续版本）");
                 if ui.button("断开远控").clicked() {
-                    self.controlled = false;
-                    self.status_line = "已请求断开（完整断开在 #2 接线）".into();
+                    self.stop_accept();
+                    self.start_accept_loop();
+                    self.status_line = "已断开，重新等待控制端".into();
                 }
             });
         }
@@ -342,6 +454,7 @@ impl AgentApp {
                 self.logout();
             }
             if ui.button("退出被控端").clicked() {
+                self.stop_accept();
                 self.stop_heartbeat();
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 // Force process exit after close command.
@@ -395,6 +508,7 @@ impl AgentApp {
 
 impl Drop for AgentApp {
     fn drop(&mut self) {
+        self.stop_accept();
         self.stop_heartbeat();
     }
 }

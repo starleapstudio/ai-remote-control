@@ -17,3 +17,5 @@ rand = "0.8"
 base64 = "0.22"
 hkdf = "0.12"
 sha2 = "0.10"
+tungstenite = { version = "0.24", default-features = true, features = ["url"] }
+url = "2"

@@ -80,7 +80,7 @@ Issue #1 Acceptance Criteria 全部勾选；契约中 auth/presence 字段冻结
 ## Phase 2 — Issue #2 信令、P2P 打洞与 E2E 通道
 
 **开发分支**：`dev`  
-**详设**：`docs/design/issue-2-p2p-signaling.md`（实现中）  
+**详设**：`docs/design/issue-2-p2p-signaling.md`  
 **提交格式示例**：`feat: #2 ...`
 
 ### Checklist — 自动
@@ -88,8 +88,8 @@ Issue #1 Acceptance Criteria 全部勾选；契约中 auth/presence 字段冻结
 - [x] 信令编解码与状态机单测：`idle→authenticating→signaling→punching→connected|failed|disconnected`
 - [x] 无效 ticket / 乱序重复信令不导致死锁（幂等/丢弃）
 - [x] 本地回环或双进程模拟：打洞成功后双向收发 AES-GCM 载荷
-- [ ] 超时失败错误码与重连（新 `session_id`）单测
-- [ ] 静默超时 → `disconnected` 并释放资源
+- [x] 超时失败错误码与重连（新 `session_id`）单测
+- [x] 静默超时 → `disconnected` 并释放资源
 
 ### Checklist — 人工
 

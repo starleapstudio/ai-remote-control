@@ -2,7 +2,7 @@
 
 > Issue：https://github.com/starleapstudio/ai-remote-control/issues/2  
 > 开发：`dev` · 提交：`feat: #2 ...`  
-> 状态：**直接实现**（人工联调延后至 MVP 统一测试）
+> 状态：**已实现**（人工联调延后至 MVP 统一测试）
 
 ## 目标
 
