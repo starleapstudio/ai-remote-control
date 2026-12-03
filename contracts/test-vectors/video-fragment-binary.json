@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "description": "One-fragment keyframe with Annex-B SPS start; header is 36 bytes little-endian",
+  "max_video_packet_bytes": 1200,
+  "fields": {
+    "version": 1,
+    "flags": 1,
+    "reserved": 0,
+    "session_id_hex": "0102030405060708090a0b0c0d0e0f10",
+    "frame_id": 42,
+    "frag_index": 0,
+    "frag_total": 1,
+    "is_keyframe": true,
+    "timestamp_ms": 1733126400100,
+    "payload_hex": "0000000167"
+  },
+  "packet_hex": "010100000102030405060708090a0b0c0d0e0f102a0000000000010064286286930100000000000167"
+}

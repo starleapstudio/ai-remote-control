@@ -10,6 +10,7 @@ macOS 控制端通过 P2P 远控 Windows 被控端（v0.1 MVP）。
 - P2P 连通率与后续优化：[`docs/connectivity.md`](docs/connectivity.md)
 - 阶段路线与验收：[`roadmap.md`](roadmap.md)
 - Phase 0 详设：[`docs/design/phase-0-monorepo-ci.md`](docs/design/phase-0-monorepo-ci.md)
+- Issue #3 详设（Win 采集/硬编）：[`docs/design/issue-3-win-capture-encode.md`](docs/design/issue-3-win-capture-encode.md)
 
 ## 仓库结构
 
@@ -50,4 +51,4 @@ python3 scripts/check_contracts.py
 
 ## 当前分支节奏
 
-按 `roadmap.md`：Phase 0 骨架合入后 → Issue #1 详设确认 → 再实现业务。
+按 `roadmap.md`：每阶段先详设 → 人工确认 → 再实现。当前 Issue #3 详设已出，**待确认后再实现** Win 采集/硬编。
