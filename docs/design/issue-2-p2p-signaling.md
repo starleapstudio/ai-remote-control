@@ -7,7 +7,7 @@
 ## 目标
 
 - WSS 信令转发（不转发媒体）
-- host（及可选 STUN srflx）候选交换与 UDP 打洞
+- host + STUN **srflx** 候选交换与 UDP 打洞（同一 UDP 套接字上做 Binding，保证映射一致）
 - X25519 + AES-256-GCM 数据面；逻辑通道 `video` / `input` / `control`
 - 状态机与超时失败；无 TURN
 
@@ -22,9 +22,11 @@
 ## 客户端
 
 - `SessionStateMachine`：`Idle→Authenticating→Signaling→Punching→Connected|Failed|Disconnected`
-- 本地回环测试：双 UDP + 内存信令，加密互发
-- UI：进度窗步骤 2–5 可接线（可后续提交）
+- 候选：`gather_candidates()` = host（优先）+ STUN srflx；STUN 失败仍可尝试 host（同网）
+- 默认 STUN：`stun.l.google.com:19302` 等；可用环境变量 `IREMOTE_STUN_SERVERS`（逗号分隔 `host:port`）覆盖
+- 本地回环测试：双 UDP + 内存信令，加密互发；STUN 报文解析单测
+- UI：进度窗步骤 2–5 可接线
 
 ## 非目标
 
-TURN、完整 STUN 全矩阵、视频/键鼠业务帧（#3/#4）
+TURN / 中继、UPnP、完整 ICE 提名状态机、视频/键鼠业务帧（#3/#4）

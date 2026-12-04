@@ -90,6 +90,16 @@ iremote-agent.exe
 
 也可用 `RUST_LOG=debug`（效果相同）。改完后必须重新启动客户端；界面状态页会显示日志目录。
 
+### 公网打洞（STUN / srflx）
+
+建连时两端在**同一 UDP 套接字**上查询 STUN，交换 `host` + `srflx` 候选后再打洞（无 TURN）。默认公共 STUN；可覆盖：
+
+```bash
+export IREMOTE_STUN_SERVERS='stun.l.google.com:19302,stun.cloudflare.com:3478'
+```
+
+日志里应能看到 `STUN binding ok` / `local candidate kind=srflx`。公司网若拦 UDP，STUN 会失败，跨网打洞仍可能 `punch_timeout`（同局域网 host 仍可用）。
+
 ### 契约冒烟
 
 ```bash

@@ -21,3 +21,8 @@ IRemote 被控端（Windows）
 
 配置
 - %APPDATA%\starleapstudio\IRemote-agent\config.json
+
+公网打洞（STUN）
+- 默认使用公共 STUN（Google / Cloudflare）收集 srflx 候选
+- 可自定义：set IREMOTE_STUN_SERVERS=stun.example.com:3478,stun2.example.com:3478
+- 公司网若拦截 UDP/STUN，日志会出现 STUN failed；同局域网仍可能靠 host 连上

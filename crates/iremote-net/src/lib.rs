@@ -7,6 +7,7 @@ mod crypto_channel;
 mod punch;
 mod session;
 mod signaling;
+mod stun;
 mod ws;
 
 pub use api_client::{ApiClient, ApiError};
@@ -19,7 +20,8 @@ pub use crypto_channel::{
     ChannelType, CryptoError, CryptoSession, EncryptedPipeChannel, EncryptedUdpChannel, KeyPair,
     MediaTransport, MemoryPipe,
 };
-pub use punch::{HostCandidate, PunchError, PunchSocket};
+pub use punch::{CandidateKind, HostCandidate, PunchError, PunchSocket};
 pub use session::SessionMachine;
 pub use signaling::SignalMessage;
+pub use stun::{configured_stun_servers, StunError};
 pub use ws::{SignalingSocket, WsError};

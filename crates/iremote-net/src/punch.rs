@@ -1,12 +1,29 @@
-//! UDP host-candidate collection and hole punching.
+//! UDP candidate collection (host + STUN srflx) and hole punching.
 
 use std::net::{SocketAddr, UdpSocket};
 use std::time::{Duration, Instant};
 
 use thiserror::Error;
 
+use crate::stun::query_srflx_any;
+
 const MAGIC_PUNCH: &[u8] = b"IRP1PUNCH";
 const MAGIC_PONG: &[u8] = b"IRP1PONG!";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CandidateKind {
+    Host,
+    Srflx,
+}
+
+impl CandidateKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Host => "host",
+            Self::Srflx => "srflx",
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct HostCandidate {
@@ -14,6 +31,7 @@ pub struct HostCandidate {
     pub ip: String,
     pub port: u16,
     pub priority: u32,
+    pub kind: CandidateKind,
 }
 
 #[derive(Debug, Error)]
@@ -52,7 +70,9 @@ impl PunchSocket {
                 id: format!("host-{i}"),
                 ip,
                 port,
-                priority: 1000 - i as u32,
+                // Prefer host over srflx when both are exchanged.
+                priority: 2000 - i as u32,
+                kind: CandidateKind::Host,
             });
         }
         if out.is_empty() {
@@ -61,9 +81,49 @@ impl PunchSocket {
                 ip: "127.0.0.1".into(),
                 port,
                 priority: 1,
+                kind: CandidateKind::Host,
             });
         }
         out
+    }
+
+    /// Gather host + STUN srflx candidates on this socket.
+    ///
+    /// STUN failure is non-fatal when host candidates exist (LAN still works),
+    /// but is logged; cross-NAT paths need srflx.
+    pub fn gather_candidates(&self) -> Result<Vec<HostCandidate>, PunchError> {
+        let mut out = self.host_candidates();
+        match query_srflx_any(&self.sock, Duration::from_secs(2)) {
+            Ok(addr) => {
+                // Skip duplicate if STUN somehow echoed a local address we already have.
+                let ip = addr.ip().to_string();
+                let port = addr.port();
+                let dup = out.iter().any(|c| c.ip == ip && c.port == port);
+                if !dup {
+                    out.push(HostCandidate {
+                        id: "srflx-0".into(),
+                        ip,
+                        port,
+                        priority: 1000,
+                        kind: CandidateKind::Srflx,
+                    });
+                }
+                tracing::info!(
+                    candidates = out.len(),
+                    srflx = %addr,
+                    "gathered host+srflx candidates"
+                );
+            }
+            Err(e) => {
+                tracing::warn!(
+                    err = %e,
+                    host_count = out.len(),
+                    "STUN failed; continuing with host candidates only"
+                );
+            }
+        }
+        out.sort_by_key(|c| std::cmp::Reverse(c.priority));
+        Ok(out)
     }
 
     pub fn send_punch(&self, peer: SocketAddr, session_id: &str) -> Result<(), PunchError> {
@@ -129,7 +189,6 @@ impl PunchSocket {
             Ok((n, addr)) => {
                 let data = &buf[..n];
                 if data.starts_with(MAGIC_PUNCH) || data.starts_with(MAGIC_PONG) {
-                    // Keep NAT mapping warm; ignore as media.
                     return Ok(None);
                 }
                 Ok(Some((addr, data.to_vec())))
@@ -148,6 +207,7 @@ impl PunchSocket {
     ) -> Result<SocketAddr, PunchError> {
         let start = Instant::now();
         let mut last_send = Instant::now() - Duration::from_secs(1);
+        tracing::info!(peer_count = peers.len(), ?peers, "punch_until start");
         while start.elapsed() < timeout {
             if last_send.elapsed() >= Duration::from_millis(200) {
                 for p in peers {
@@ -156,6 +216,7 @@ impl PunchSocket {
                 last_send = Instant::now();
             }
             if let Some(addr) = self.poll(session_id)? {
+                tracing::info!(peer = %addr, "punch confirmed");
                 return Ok(addr);
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -203,12 +264,19 @@ mod tests {
     #[test]
     fn punch_timeout_error_code() {
         let a = PunchSocket::bind_ephemeral().unwrap();
-        // Unreachable peer — expect punch_timeout.
         let peer: SocketAddr = "127.0.0.1:1".parse().unwrap();
         let err = a
             .punch_until("sess_timeout", &[peer], Duration::from_millis(250))
             .unwrap_err();
         assert!(matches!(err, PunchError::Timeout));
         assert_eq!(err.to_string(), "punch_timeout");
+    }
+
+    #[test]
+    fn host_candidates_mark_kind() {
+        let a = PunchSocket::bind_ephemeral().unwrap();
+        let c = a.host_candidates();
+        assert!(!c.is_empty());
+        assert!(c.iter().all(|x| x.kind == CandidateKind::Host));
     }
 }
