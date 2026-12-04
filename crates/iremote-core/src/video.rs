@@ -205,7 +205,8 @@ mod tests {
 
     #[test]
     fn missing_frag_drops_frame() {
-        let frags = fragment_access_unit(1, true, 1, &vec![1u8; MAX_VIDEO_FRAG_PAYLOAD + 1]).unwrap();
+        let frags =
+            fragment_access_unit(1, true, 1, &vec![1u8; MAX_VIDEO_FRAG_PAYLOAD + 1]).unwrap();
         assert_eq!(frags.len(), 2);
         assert!(reassemble_frame(&frags[..1]).is_none());
     }

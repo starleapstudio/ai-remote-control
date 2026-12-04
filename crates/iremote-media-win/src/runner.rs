@@ -65,24 +65,16 @@ where
     T: MediaTransport,
 {
     while !stop.load(Ordering::SeqCst) {
-        while let Some((ct, payload)) = transport
-            .try_recv_frame()
-            .map_err(MediaError::Sink)?
-        {
+        while let Some((ct, payload)) = transport.try_recv_frame().map_err(MediaError::Sink)? {
             if ct == ChannelType::Control {
-                if let Ok(ControlMessage::RequestKeyframe { .. }) =
-                    ControlMessage::decode(&payload)
+                if let Ok(ControlMessage::RequestKeyframe { .. }) = ControlMessage::decode(&payload)
                 {
                     pipe.request_keyframe();
                 }
             }
         }
 
-        pipe.tick(&mut |pkt| {
-            transport
-                .send_video_packet(pkt)
-                .map_err(MediaError::Sink)
-        })?;
+        pipe.tick(&mut |pkt| transport.send_video_packet(pkt).map_err(MediaError::Sink))?;
 
         thread::sleep(Duration::from_millis(2));
     }

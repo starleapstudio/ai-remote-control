@@ -2,7 +2,7 @@
 
 use iremote_core::{AssemblerPush, ControlMessage, FragmentAssembler, VideoFragment};
 
-use crate::decode::{DecodedFrame, DecodeError, VideoDecoder};
+use crate::decode::{DecodeError, DecodedFrame, VideoDecoder};
 
 #[derive(Debug, Default, Clone)]
 pub struct ControllerStats {

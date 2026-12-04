@@ -22,9 +22,11 @@ pub fn split_annex_b(data: &[u8]) -> Vec<&[u8]> {
         if idx + 1 < starts.len() {
             // back up over the next start code
             let next_payload = starts[idx + 1];
-            if next_payload >= 4 && data[next_payload - 4..next_payload].starts_with(&[0, 0, 0, 1]) {
+            if next_payload >= 4 && data[next_payload - 4..next_payload].starts_with(&[0, 0, 0, 1])
+            {
                 real_end = next_payload - 4;
-            } else if next_payload >= 3 && data[next_payload - 3..next_payload].starts_with(&[0, 0, 1])
+            } else if next_payload >= 3
+                && data[next_payload - 3..next_payload].starts_with(&[0, 0, 1])
             {
                 real_end = next_payload - 3;
             }
@@ -52,9 +54,7 @@ mod tests {
 
     #[test]
     fn splits_two_nals() {
-        let data = [
-            0, 0, 0, 1, 0x67, 0x42, 0x00, 0, 0, 0, 1, 0x68, 0xce,
-        ];
+        let data = [0, 0, 0, 1, 0x67, 0x42, 0x00, 0, 0, 0, 1, 0x68, 0xce];
         let nals = split_annex_b(&data);
         assert_eq!(nals.len(), 2);
         assert_eq!(nals[0], &[0x67, 0x42, 0x00]);

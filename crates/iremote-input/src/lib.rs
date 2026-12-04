@@ -13,8 +13,8 @@ pub use mapping::{
     clamp_norm, content_letterbox, map_pointer_to_norm, norm_to_pixel, LetterboxRect,
 };
 pub use protocol::{
-    decode_input_event, encode_input_event, InputEvent, KeyType, MouseButton, MouseEvent, MouseType,
-    PressedKeys,
+    decode_input_event, encode_input_event, InputEvent, KeyType, MouseButton, MouseEvent,
+    MouseType, PressedKeys,
 };
 
 #[cfg(windows)]

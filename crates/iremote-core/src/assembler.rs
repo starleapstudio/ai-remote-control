@@ -25,7 +25,9 @@ pub enum AssemblerPush {
         bitstream: Vec<u8>,
     },
     /// Previous or current frame discarded; caller should send PLI.
-    DroppedIncomplete { frame_id: u32 },
+    DroppedIncomplete {
+        frame_id: u32,
+    },
 }
 
 impl FragmentAssembler {
@@ -146,7 +148,8 @@ mod tests {
     #[test]
     fn missing_frag_then_new_frame_drops() {
         let mut a = FragmentAssembler::new();
-        let frags = fragment_access_unit(1, false, 1, &vec![1u8; MAX_VIDEO_FRAG_PAYLOAD + 1]).unwrap();
+        let frags =
+            fragment_access_unit(1, false, 1, &vec![1u8; MAX_VIDEO_FRAG_PAYLOAD + 1]).unwrap();
         assert_eq!(a.push(frags[0].clone()), AssemblerPush::NeedMore);
         // Only first frag of frame 2 (complete single? use multi)
         let next = fragment_access_unit(2, true, 2, &[9, 9, 9]).unwrap();

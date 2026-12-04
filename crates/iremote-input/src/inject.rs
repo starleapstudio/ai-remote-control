@@ -130,9 +130,9 @@ mod windows_inject {
     use super::*;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-        MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN,
-        MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
-        MOUSEEVENTF_WHEEL, MOUSEEVENTF_HWHEEL, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
+        MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+        MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
+        MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
     };
 
     pub fn apply(
@@ -152,12 +152,14 @@ mod windows_inject {
                 ..
             } => {
                 let (x, y) = norm_to_pixel(*norm_x, *norm_y, screen_w, screen_h);
-                let abs_x = ((x as f64) * 65535.0 / f64::from(screen_w.saturating_sub(1))).round()
-                    as i32;
-                let abs_y = ((y as f64) * 65535.0 / f64::from(screen_h.saturating_sub(1))).round()
-                    as i32;
+                let abs_x =
+                    ((x as f64) * 65535.0 / f64::from(screen_w.saturating_sub(1))).round() as i32;
+                let abs_y =
+                    ((y as f64) * 65535.0 / f64::from(screen_h.saturating_sub(1))).round() as i32;
                 match mouse_type {
-                    MouseType::Move => send_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, abs_x, abs_y, 0)?,
+                    MouseType::Move => {
+                        send_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, abs_x, abs_y, 0)?
+                    }
                     MouseType::Down => {
                         send_mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE, abs_x, abs_y, 0)?;
                         send_mouse(button_down_flags(button.as_ref()), 0, 0, 0)?;
@@ -223,7 +225,12 @@ mod windows_inject {
         }
     }
 
-    fn send_mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> Result<(), InjectError> {
+    fn send_mouse(
+        flags: MOUSE_EVENT_FLAGS,
+        dx: i32,
+        dy: i32,
+        data: i32,
+    ) -> Result<(), InjectError> {
         let mut input = INPUT {
             r#type: INPUT_MOUSE,
             Anonymous: INPUT_0 {

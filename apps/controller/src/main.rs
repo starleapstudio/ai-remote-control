@@ -803,7 +803,9 @@ impl ControllerApp {
             remote.video_h = frame.height;
             let now = Instant::now();
             remote.fps_window.push(now);
-            remote.fps_window.retain(|t| now.duration_since(*t) < Duration::from_secs(1));
+            remote
+                .fps_window
+                .retain(|t| now.duration_since(*t) < Duration::from_secs(1));
             let now_ms = now_timestamp_ms();
             remote.last_latency_ms = now_ms.saturating_sub(frame.timestamp_ms);
             let color = egui::ColorImage::from_rgba_unmultiplied(
@@ -919,7 +921,10 @@ impl ControllerApp {
         };
 
         let now_ms = now_timestamp_ms();
-        let mut send = |mouse_type: MouseType, button: Option<MouseButton>, dx: Option<f64>, dy: Option<f64>| {
+        let mut send = |mouse_type: MouseType,
+                        button: Option<MouseButton>,
+                        dx: Option<f64>,
+                        dy: Option<f64>| {
             let seq = remote.seq;
             remote.seq += 1;
             let ev = InputEvent::Mouse {

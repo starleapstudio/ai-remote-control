@@ -142,9 +142,12 @@ mod tests {
 
     #[test]
     fn mock_pipeline_fragments_and_keyframe() {
-        let mut pipe =
-            EncodePipeline::new(MockCapture::new(64, 36), MockHwEncoder::new(), QualityTier::High)
-                .unwrap();
+        let mut pipe = EncodePipeline::new(
+            MockCapture::new(64, 36),
+            MockHwEncoder::new(),
+            QualityTier::High,
+        )
+        .unwrap();
         let mut packets = Vec::new();
         // High tier interval ~33ms; sleep to allow tick.
         thread::sleep(Duration::from_millis(40));
