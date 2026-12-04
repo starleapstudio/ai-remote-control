@@ -39,6 +39,9 @@ pub struct DxgiCapture {
     last: Option<FrameBuffer>,
 }
 
+// DXGI/D3D COM objects are used from a single capture/encode worker thread.
+unsafe impl Send for DxgiCapture {}
+
 impl DxgiCapture {
     pub fn new(output_index: u32) -> Result<Self, MediaError> {
         unsafe {

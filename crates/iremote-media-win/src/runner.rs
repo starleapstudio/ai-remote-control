@@ -34,12 +34,14 @@ pub fn open_pipeline_after_probe(tier: QualityTier) -> Result<DynEncodePipeline,
                 tier,
             );
         }
+        use crate::capture::ScreenCapture;
+
         let capture = crate::dxgi_capture::DxgiCapture::new(0)?;
         let (w, h) = capture.size();
         let enc = crate::mf_encoder::MfHwEncoder::open(w, h, tier)?;
         let _ = info;
         return EncodePipeline::new(
-            Box::new(capture) as Box<dyn crate::capture::ScreenCapture>,
+            Box::new(capture) as Box<dyn ScreenCapture>,
             Box::new(enc) as Box<dyn HwEncoder>,
             tier,
         );

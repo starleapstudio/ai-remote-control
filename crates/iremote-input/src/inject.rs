@@ -2,6 +2,8 @@
 
 use crate::mapping::norm_to_pixel;
 use crate::protocol::{InputEvent, KeyType};
+#[cfg(windows)]
+use crate::protocol::{MouseButton, MouseType};
 use thiserror::Error;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -231,7 +233,7 @@ mod windows_inject {
         dy: i32,
         data: i32,
     ) -> Result<(), InjectError> {
-        let mut input = INPUT {
+        let input = INPUT {
             r#type: INPUT_MOUSE,
             Anonymous: INPUT_0 {
                 mi: windows::Win32::UI::Input::KeyboardAndMouse::MOUSEINPUT {
@@ -258,7 +260,7 @@ mod windows_inject {
         } else {
             KEYBD_EVENT_FLAGS(0)
         };
-        let mut input = INPUT {
+        let input = INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: windows::Win32::UI::Input::KeyboardAndMouse::KEYBDINPUT {

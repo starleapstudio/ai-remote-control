@@ -5,15 +5,13 @@
 use std::mem::ManuallyDrop;
 use std::ptr;
 
-use windows::core::{Interface, GUID};
 use windows::Win32::Media::MediaFoundation::{
-    IMFActivate, IMFAttributes, IMFMediaBuffer, IMFMediaEvent, IMFMediaType, IMFSample,
-    IMFTransform, MFCreateAttributes, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample,
-    MFMediaType_Video, MFStartup, MFTEnumEx, MFVideoFormat_H264, MFVideoFormat_NV12,
-    MFVideoInterlace_Progressive, MFSTARTUP_NOSOCKET, MFT_CATEGORY_VIDEO_ENCODER,
-    MFT_ENUM_FLAG_HARDWARE, MFT_ENUM_FLAG_SORTANDFILTER, MFT_MESSAGE_COMMAND_FLUSH,
-    MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, MFT_MESSAGE_NOTIFY_END_OF_STREAM,
-    MFT_MESSAGE_NOTIFY_START_OF_STREAM, MFT_OUTPUT_DATA_BUFFER, MFT_OUTPUT_STREAM_INFO,
+    IMFActivate, IMFCollection, IMFMediaBuffer, IMFMediaType, IMFSample, IMFTransform,
+    MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample, MFMediaType_Video, MFStartup,
+    MFTEnumEx, MFVideoFormat_H264, MFVideoFormat_NV12, MFVideoInterlace_Progressive,
+    MFSTARTUP_NOSOCKET, MFT_CATEGORY_VIDEO_ENCODER, MFT_ENUM_FLAG_HARDWARE,
+    MFT_ENUM_FLAG_SORTANDFILTER, MFT_MESSAGE_COMMAND_FLUSH, MFT_MESSAGE_NOTIFY_BEGIN_STREAMING,
+    MFT_MESSAGE_NOTIFY_END_OF_STREAM, MFT_MESSAGE_NOTIFY_START_OF_STREAM, MFT_OUTPUT_DATA_BUFFER,
     MFT_REGISTER_TYPE_INFO, MF_E_TRANSFORM_NEED_MORE_INPUT, MF_MT_ALL_SAMPLES_INDEPENDENT,
     MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE,
     MF_MT_SUBTYPE, MF_VERSION,
@@ -159,18 +157,7 @@ pub fn enum_hw_h264_encoder() -> Result<HwEncoderInfo, MediaError> {
 
     let activate = unsafe { (*activates).clone() };
     unsafe { CoTaskMemFree(Some(activates as *const _)) };
-
-    let activate = activate.ok_or(MediaError::NoHwEncoder)?;
-    let mut name_buf = windows::core::PWSTR::null();
-    let friendly = unsafe {
-        let mut len = 0u32;
-        // GetString allocates; use GetAllocatedString if available via attributes.
-        let attrs: IMFAttributes = activate.cast().map_err(|_| MediaError::NoHwEncoder)?;
-        let _ = attrs;
-        name_buf
-    };
-    let _ = friendly;
-    let _ = name_buf;
+    let _ = activate.ok_or(MediaError::NoHwEncoder)?;
 
     Ok(HwEncoderInfo {
         name: "MF Hardware H.264".into(),
@@ -186,6 +173,9 @@ pub struct MfHwEncoder {
     tier: QualityTier,
     stream_started: bool,
 }
+
+// COM MFT pointers are apartment-agnostic here; we only drive the encoder from one worker thread.
+unsafe impl Send for MfHwEncoder {}
 
 impl MfHwEncoder {
     pub fn open(width: u32, height: u32, tier: QualityTier) -> Result<Self, MediaError> {
@@ -313,12 +303,8 @@ impl MfHwEncoder {
     }
 
     fn drain_output(&self) -> Result<Option<Vec<u8>>, MediaError> {
-        let mut info = MFT_OUTPUT_STREAM_INFO::default();
-        unsafe {
-            self.transform
-                .GetOutputStreamInfo(0, &mut info)
-                .map_err(|e| MediaError::Encode(format!("GetOutputStreamInfo: {e}")))?;
-        }
+        let info = unsafe { self.transform.GetOutputStreamInfo(0) }
+            .map_err(|e| MediaError::Encode(format!("GetOutputStreamInfo: {e}")))?;
         let buf_size = info.cbSize.max(1);
         let buffer: IMFMediaBuffer = unsafe { MFCreateMemoryBuffer(buf_size) }
             .map_err(|e| MediaError::Encode(format!("MFCreateMemoryBuffer: {e}")))?;
@@ -330,19 +316,23 @@ impl MfHwEncoder {
                 .map_err(|e| MediaError::Encode(e.to_string()))?;
         }
 
-        let mut out_buf = MFT_OUTPUT_DATA_BUFFER {
+        let mut out_buffers = [MFT_OUTPUT_DATA_BUFFER {
             dwStreamID: 0,
             pSample: ManuallyDrop::new(Some(sample)),
             dwStatus: 0,
-            pEvents: ManuallyDrop::new(None::<IMFMediaEvent>),
-        };
+            pEvents: ManuallyDrop::new(None::<IMFCollection>),
+        }];
         let mut status = 0u32;
-        let hr = unsafe { self.transform.ProcessOutput(0, &mut [out_buf], &mut status) };
+        let hr = unsafe {
+            self.transform
+                .ProcessOutput(0, &mut out_buffers, &mut status)
+        };
         match hr {
             Ok(()) => {
-                let sample = unsafe { out_buf.pSample.as_ref() }
-                    .as_ref()
+                // SAFETY: take once per ManuallyDrop field; ProcessOutput is done with them.
+                let sample = unsafe { ManuallyDrop::take(&mut out_buffers[0].pSample) }
                     .ok_or_else(|| MediaError::Encode("no output sample".into()))?;
+                let _ = unsafe { ManuallyDrop::take(&mut out_buffers[0].pEvents) };
                 let buffer = unsafe { sample.ConvertToContiguousBuffer() }
                     .map_err(|e| MediaError::Encode(e.to_string()))?;
                 let mut data_ptr: *mut u8 = ptr::null_mut();
@@ -360,8 +350,16 @@ impl MfHwEncoder {
                 }
                 Ok(Some(bytes))
             }
-            Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => Ok(None),
-            Err(e) => Err(MediaError::Encode(format!("ProcessOutput: {e}"))),
+            Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => {
+                let _ = unsafe { ManuallyDrop::take(&mut out_buffers[0].pSample) };
+                let _ = unsafe { ManuallyDrop::take(&mut out_buffers[0].pEvents) };
+                Ok(None)
+            }
+            Err(e) => {
+                let _ = unsafe { ManuallyDrop::take(&mut out_buffers[0].pSample) };
+                let _ = unsafe { ManuallyDrop::take(&mut out_buffers[0].pEvents) };
+                Err(MediaError::Encode(format!("ProcessOutput: {e}")))
+            }
         }
     }
 }
@@ -458,9 +456,3 @@ impl Drop for MfHwEncoder {
         }
     }
 }
-
-// Silence unused import warnings for types kept for API completeness.
-#[allow(dead_code)]
-fn _keep_guid(_g: GUID) {}
-#[allow(dead_code)]
-fn _keep_attrs(_: Option<IMFAttributes>) {}
