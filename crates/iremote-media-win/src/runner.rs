@@ -7,25 +7,50 @@ use std::time::Duration;
 use iremote_core::ControlMessage;
 use iremote_net::{ChannelType, MediaTransport};
 
-use crate::capture::MockCapture;
-use crate::encoder::{HwEncoder, MockHwEncoder};
-use crate::pipeline::{EncodePipeline, PipelineStats};
+use crate::pipeline::{DynEncodePipeline, EncodePipeline, PipelineStats};
 use crate::policy::QualityTier;
 use crate::probe::{probe_hw_encoder, MediaError};
 
-/// Open a pipeline after a successful HW probe.
+/// Open a production pipeline after a successful HW probe.
 ///
-/// Until DXGI / Media Foundation encoders are wired, a successful probe
-/// (including `IREMOTE_MEDIA_WIN_SIMULATE_HW=1`) drives the Mock capture/encoder
-/// so the agent send path is exercisable. Probe failure never falls back to soft encode.
-pub fn open_pipeline_after_probe(
-    tier: QualityTier,
-) -> Result<EncodePipeline<MockCapture, MockHwEncoder>, MediaError> {
+/// - Windows + real HW: DXGI capture + MF hardware encoder
+/// - `IREMOTE_MEDIA_WIN_SIMULATE_HW=1`: Mock path for smoke without GPU
+/// - Probe failure: [`MediaError::NoHwEncoder`] (never soft-encode)
+pub fn open_pipeline_after_probe(tier: QualityTier) -> Result<DynEncodePipeline, MediaError> {
     let info = probe_hw_encoder()?;
-    let mut enc = MockHwEncoder::new();
-    enc.configure(tier)?;
-    let _ = info;
-    EncodePipeline::new(MockCapture::new(1280, 720), enc, tier)
+
+    #[cfg(windows)]
+    {
+        use crate::capture::MockCapture;
+        use crate::encoder::{HwEncoder, MockHwEncoder};
+
+        if std::env::var("IREMOTE_MEDIA_WIN_SIMULATE_HW").as_deref() == Ok("1") {
+            let mut enc = MockHwEncoder::new();
+            enc.configure(tier)?;
+            let _ = info;
+            return EncodePipeline::new(
+                Box::new(MockCapture::new(1280, 720)) as Box<dyn crate::capture::ScreenCapture>,
+                Box::new(enc) as Box<dyn HwEncoder>,
+                tier,
+            );
+        }
+        let capture = crate::dxgi_capture::DxgiCapture::new(0)?;
+        let (w, h) = capture.size();
+        let enc = crate::mf_encoder::MfHwEncoder::open(w, h, tier)?;
+        let _ = info;
+        return EncodePipeline::new(
+            Box::new(capture) as Box<dyn crate::capture::ScreenCapture>,
+            Box::new(enc) as Box<dyn HwEncoder>,
+            tier,
+        );
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = (info, tier);
+        // Unreachable when probe fails on non-Windows; keep type-checkable.
+        Err(MediaError::NoHwEncoder)
+    }
 }
 
 /// Drive the encode loop until `stop` is set. Inbound PLI forces the next IDR.
@@ -71,7 +96,6 @@ mod tests {
     use iremote_net::{CryptoSession, EncryptedPipeChannel, KeyPair, MemoryPipe};
     use std::sync::Arc;
 
-    /// Send-only transport: shared MemoryPipe would otherwise be drained by try_recv.
     struct SendOnly(EncryptedPipeChannel);
 
     impl iremote_net::DataChannel for SendOnly {
@@ -97,6 +121,9 @@ mod tests {
 
     #[test]
     fn mock_pipeline_over_encrypted_pipe() {
+        use crate::capture::MockCapture;
+        use crate::encoder::MockHwEncoder;
+
         let mut pipe = EncodePipeline::new(
             MockCapture::new(32, 18),
             MockHwEncoder::new(),

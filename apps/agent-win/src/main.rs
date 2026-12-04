@@ -13,9 +13,7 @@ use eframe::egui;
 use iremote_app_common::{hostname, load_config, save_config, AppConfig};
 use iremote_core::{ClientRole, ControlMessage};
 use iremote_input::{decode_input_event, InputInjector, MockInjector};
-use iremote_media_win::{
-    open_pipeline_after_probe, EncodePipeline, MockCapture, MockHwEncoder, QualityTier,
-};
+use iremote_media_win::{open_pipeline_after_probe, DynEncodePipeline, QualityTier};
 use iremote_net::{
     accept_agent, ApiClient, ChannelType, DataChannel, EncryptedUdpChannel, EstablishedSession,
     MediaTransport,
@@ -37,7 +35,7 @@ fn run_agent_media_session(
     } = sess;
 
     let mut channel = EncryptedUdpChannel::new(crypto, &punch, peer);
-    let mut pipe: Option<EncodePipeline<MockCapture, MockHwEncoder>> =
+    let mut pipe: Option<DynEncodePipeline> =
         match open_pipeline_after_probe(QualityTier::default_tier()) {
             Ok(p) => {
                 let info = p.encoder_info().clone();

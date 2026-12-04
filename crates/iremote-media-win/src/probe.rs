@@ -8,6 +8,8 @@ use crate::encoder::HwEncoderInfo;
 pub enum MediaError {
     #[error("no_hw_encoder")]
     NoHwEncoder,
+    #[error("capture_timeout")]
+    CaptureTimeout,
     #[error("capture: {0}")]
     Capture(String),
     #[error("encode: {0}")]
@@ -22,6 +24,7 @@ impl MediaError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::NoHwEncoder => iremote_core::ErrorCode::NoHwEncoder.as_str(),
+            Self::CaptureTimeout => "internal_error",
             Self::Capture(_) | Self::Encode(_) | Self::Fragment(_) | Self::Sink(_) => {
                 "internal_error"
             }
@@ -37,36 +40,20 @@ pub fn platform_supported() -> bool {
 /// Probe for a usable hardware H.264 encoder.
 ///
 /// On success returns encoder metadata. On failure always returns
-/// [`MediaError::NoHwEncoder`] (or platform equivalent) — **no software path**.
+/// [`MediaError::NoHwEncoder`] — **no software path**.
 pub fn probe_hw_encoder() -> Result<HwEncoderInfo, MediaError> {
     #[cfg(windows)]
     {
-        windows_probe::probe()
-    }
-    #[cfg(not(windows))]
-    {
-        Err(MediaError::NoHwEncoder)
-    }
-}
-
-#[cfg(windows)]
-mod windows_probe {
-    use super::*;
-    use crate::encoder::HwEncoderInfo;
-
-    /// Enumerate Media Foundation hardware H.264 encoders.
-    /// If none are available, returns [`MediaError::NoHwEncoder`].
-    pub fn probe() -> Result<HwEncoderInfo, MediaError> {
-        // Full MFTEnumEx wiring lands with a Windows runner; until then we still
-        // refuse any software fallback and surface the stable error code.
-        // When IREMOTE_MEDIA_WIN_SIMULATE_HW=1 is set (dev only), report a fake HW info
-        // so local non-GPU smoke can exercise the production start path shape.
         if std::env::var("IREMOTE_MEDIA_WIN_SIMULATE_HW").as_deref() == Ok("1") {
             return Ok(HwEncoderInfo {
                 name: "simulated-mf-hardware".into(),
                 api: "MediaFoundation".into(),
             });
         }
+        crate::mf_encoder::enum_hw_h264_encoder()
+    }
+    #[cfg(not(windows))]
+    {
         Err(MediaError::NoHwEncoder)
     }
 }
@@ -79,7 +66,6 @@ mod tests {
     fn probe_never_silent_soft_encode() {
         match probe_hw_encoder() {
             Ok(info) => {
-                // Only allowed when explicitly simulating on Windows.
                 assert!(!info.name.is_empty());
                 assert!(!info.api.to_ascii_lowercase().contains("software"));
             }
@@ -98,8 +84,6 @@ mod tests {
         }
     }
 
-    /// Real Media Foundation hardware enumeration — run on Win11 + GPU:
-    /// `cargo test -p iremote-media-win -- --ignored`
     #[test]
     #[ignore = "requires Windows 11 + hardware H.264 encoder"]
     fn windows_hw_probe_live() {

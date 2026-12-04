@@ -19,6 +19,9 @@ pub struct PipelineStats {
     pub frame_id: u32,
 }
 
+/// Production pipeline with type-erased capture/encoder backends.
+pub type DynEncodePipeline = EncodePipeline<Box<dyn ScreenCapture>, Box<dyn HwEncoder>>;
+
 pub struct EncodePipeline<C: ScreenCapture, E: HwEncoder> {
     capture: C,
     encoder: E,
@@ -89,7 +92,11 @@ impl<C: ScreenCapture, E: HwEncoder> EncodePipeline<C, E> {
         self.last_tick = Some(now);
 
         let t0 = Instant::now();
-        let frame = self.capture.grab()?;
+        let frame = match self.capture.grab() {
+            Ok(f) => f,
+            Err(MediaError::CaptureTimeout) => return Ok(false),
+            Err(e) => return Err(e),
+        };
         self.stats.last_capture_ms = t0.elapsed().as_millis() as u64;
 
         let force = self.force_idr;

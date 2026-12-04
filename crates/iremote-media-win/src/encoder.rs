@@ -17,10 +17,24 @@ pub struct EncodedAu {
     pub timestamp_ms: u64,
 }
 
-pub trait HwEncoder {
+pub trait HwEncoder: Send {
     fn configure(&mut self, tier: QualityTier) -> Result<(), MediaError>;
     fn encode(&mut self, frame: &FrameBuffer, force_idr: bool) -> Result<EncodedAu, MediaError>;
     fn info(&self) -> &HwEncoderInfo;
+}
+
+impl HwEncoder for Box<dyn HwEncoder> {
+    fn configure(&mut self, tier: QualityTier) -> Result<(), MediaError> {
+        (**self).configure(tier)
+    }
+
+    fn encode(&mut self, frame: &FrameBuffer, force_idr: bool) -> Result<EncodedAu, MediaError> {
+        (**self).encode(frame, force_idr)
+    }
+
+    fn info(&self) -> &HwEncoderInfo {
+        (**self).info()
+    }
 }
 
 /// Test-only encoder: emits a tiny fake Annex-B AU. **Not** a production software path.

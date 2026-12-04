@@ -7,13 +7,23 @@ pub struct FrameBuffer {
     pub width: u32,
     pub height: u32,
     pub timestamp_ms: u64,
-    /// BGRA8 tightly packed (mock / tests).
+    /// BGRA8 tightly packed (mock / tests / DXGI staging).
     pub bgra: Vec<u8>,
 }
 
-pub trait ScreenCapture {
+pub trait ScreenCapture: Send {
     fn grab(&mut self) -> Result<FrameBuffer, MediaError>;
     fn size(&self) -> (u32, u32);
+}
+
+impl ScreenCapture for Box<dyn ScreenCapture> {
+    fn grab(&mut self) -> Result<FrameBuffer, MediaError> {
+        (**self).grab()
+    }
+
+    fn size(&self) -> (u32, u32) {
+        (**self).size()
+    }
 }
 
 /// Deterministic capture for tests / non-Windows CI.

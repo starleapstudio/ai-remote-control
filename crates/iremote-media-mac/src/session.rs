@@ -15,7 +15,7 @@ pub struct ControllerStats {
 
 /// Push one decoded video fragment through assembler + decoder.
 /// Returns decoded frame and/or a PLI control message to send.
-pub fn push_video_fragment<D: VideoDecoder>(
+pub fn push_video_fragment<D: VideoDecoder + ?Sized>(
     assembler: &mut FragmentAssembler,
     decoder: &mut D,
     stats: &mut ControllerStats,

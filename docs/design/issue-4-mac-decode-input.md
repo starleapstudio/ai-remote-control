@@ -2,7 +2,7 @@
 
 > Issue：https://github.com/starleapstudio/ai-remote-control/issues/4  
 > 开发：`dev` · 提交：`feat: #4 ...`  
-> 状态：**直接实现**（人工联调延后至 MVP 统一测试）  
+> 状态：**已实现；真机 VideoToolbox 已接线**（人工联调延后至 MVP 统一测试）  
 > 前置：#2 数据面、#3 分片/发送（18B/BE）
 
 ## 1. 目标与范围

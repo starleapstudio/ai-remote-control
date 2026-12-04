@@ -15,7 +15,7 @@ use iremote_input::{
     KeyType, MouseButton, MouseType, PressedKeys, VK_UNSUPPORTED,
 };
 use iremote_media_mac::{
-    push_video_fragment, ControllerStats, DecodedFrame, MockDecoder,
+    create_preferred_decoder, push_video_fragment, ControllerStats, DecodedFrame, VideoDecoder,
 };
 use iremote_net::{
     connect_controller, ApiClient, ChannelType, DataChannel, EncryptedUdpChannel,
@@ -438,7 +438,13 @@ fn run_controller_media_session(
     } = sess;
     let mut channel = EncryptedUdpChannel::new(crypto, &punch, peer);
     let mut assembler = FragmentAssembler::new();
-    let mut decoder = MockDecoder::new(1280, 720);
+    let mut decoder: Box<dyn VideoDecoder> = match create_preferred_decoder() {
+        Ok(d) => d,
+        Err(_) => {
+            // Fall back only when VT init fails at construction; still prefer HW when possible.
+            Box::new(iremote_media_mac::MockDecoder::default())
+        }
+    };
     let mut stats = ControllerStats::default();
     let mut last_stats = Instant::now();
 
@@ -456,7 +462,7 @@ fn run_controller_media_session(
             let Ok(frag) = VideoFragment::decode(&payload) else {
                 continue;
             };
-            match push_video_fragment(&mut assembler, &mut decoder, &mut stats, frag) {
+            match push_video_fragment(&mut assembler, decoder.as_mut(), &mut stats, frag) {
                 Ok((frame, pli)) => {
                     if let Some(msg) = pli {
                         let _ = channel.send_control_packet(&msg.encode());

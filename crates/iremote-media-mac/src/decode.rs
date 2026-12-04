@@ -20,7 +20,7 @@ pub enum DecodeError {
     Failed(String),
 }
 
-pub trait VideoDecoder {
+pub trait VideoDecoder: Send {
     fn decode(
         &mut self,
         bitstream: &[u8],
@@ -33,10 +33,22 @@ pub trait VideoDecoder {
 /// Whether a decoder backend is available on this build.
 pub fn probe_decoder() -> Result<&'static str, DecodeError> {
     if cfg!(target_os = "macos") {
-        Ok("mock-or-videotoolbox")
+        Ok("videotoolbox")
     } else {
-        // Still allow MockDecoder in CI on Linux for unit tests.
         Ok("mock-only")
+    }
+}
+
+/// Prefer VideoToolbox on macOS; otherwise Mock (CI / non-mac).
+pub fn create_preferred_decoder() -> Result<Box<dyn VideoDecoder>, DecodeError> {
+    #[cfg(target_os = "macos")]
+    {
+        let vt = crate::vt_decoder::VtDecoder::new()?;
+        Ok(Box::new(vt))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(Box::new(MockDecoder::default()))
     }
 }
 

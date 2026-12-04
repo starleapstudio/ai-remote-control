@@ -2,7 +2,7 @@
 
 > Issue：https://github.com/starleapstudio/ai-remote-control/issues/3  
 > 开发：`dev` · 提交：`feat: #3 ...`  
-> 状态：**已确认（18B / BE）并实现**（人工联调延后至 MVP 统一测试）  
+> 状态：**已确认（18B / BE）并实现；真机 DXGI/MF 已接线**（人工联调延后至 MVP 统一测试）  
 > 前置：#2 数据面通道可用（`video` / `control`）  
 > 说明：否决云端 PR #6 的 36B/LE 草案；线上明文头固定 **18 字节大端**，`session_id` 不进分片头。
 
