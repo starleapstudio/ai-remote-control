@@ -12,7 +12,57 @@ use std::time::Duration;
 use eframe::egui;
 use iremote_app_common::{hostname, load_config, save_config, AppConfig};
 use iremote_core::ClientRole;
-use iremote_net::{accept_agent, ApiClient};
+use iremote_media_win::{
+    open_pipeline_after_probe, run_encode_loop, QualityTier,
+};
+use iremote_net::{accept_agent, ApiClient, EncryptedUdpChannel, EstablishedSession};
+
+/// After P2P connect: probe HW encoder and stream fragments until `stop`.
+/// No software fallback — `no_hw_encoder` keeps the session without video.
+fn run_agent_media_session(
+    sess: EstablishedSession,
+    stop: &Arc<AtomicBool>,
+    tx: &mpsc::Sender<AcceptMsg>,
+) {
+    let EstablishedSession {
+        crypto,
+        punch,
+        peer,
+        session_id: _,
+        machine: _,
+    } = sess;
+
+    match open_pipeline_after_probe(QualityTier::default_tier()) {
+        Ok(mut pipe) => {
+            let info = pipe.encoder_info().clone();
+            let _ = tx.send(AcceptMsg::Media(format!(
+                "采集编码已启动 ({}/{})",
+                info.api, info.name
+            )));
+            let mut channel = EncryptedUdpChannel::new(crypto, &punch, peer);
+            match run_encode_loop(&mut pipe, &mut channel, stop) {
+                Ok(stats) => {
+                    let _ = tx.send(AcceptMsg::Media(format!(
+                        "媒体停止 frames={} keyframes={} bytes={}",
+                        stats.frames_out, stats.keyframes, stats.bytes_out
+                    )));
+                }
+                Err(e) => {
+                    let _ = tx.send(AcceptMsg::Failed(format!("媒体管线错误: {e}")));
+                }
+            }
+        }
+        Err(e) => {
+            let _ = tx.send(AcceptMsg::Media(format!(
+                "视频未启动 ({}) — 不回落软编",
+                e.code()
+            )));
+            while !stop.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(200));
+            }
+        }
+    }
+}
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -66,6 +116,8 @@ struct AgentApp {
 enum AcceptMsg {
     Waiting(String),
     Connected(String),
+    /// Non-fatal media/status update while session stays connected.
+    Media(String),
     Failed(String),
     Idle(String),
 }
@@ -147,10 +199,7 @@ impl AgentApp {
                             "已连接控制端 peer={}",
                             sess.peer
                         )));
-                        // Hold "session" until stop — v0.1 just marks controlled.
-                        while !stop.load(Ordering::SeqCst) {
-                            thread::sleep(Duration::from_millis(200));
-                        }
+                        run_agent_media_session(sess, &stop, &tx);
                         let _ = tx.send(AcceptMsg::Idle("会话结束".into()));
                     }
                     Err(e) => {
@@ -185,6 +234,9 @@ impl AgentApp {
                     self.control_detail = s;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+                AcceptMsg::Media(s) => {
+                    self.control_detail = s;
                 }
                 AcceptMsg::Failed(s) => {
                     self.control_detail = s;

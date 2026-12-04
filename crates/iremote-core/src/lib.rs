@@ -1,8 +1,15 @@
 //! Shared protocol primitives for IRemote.
 
 mod api;
+mod control;
+mod video;
 
 pub use api::*;
+pub use control::{ControlCodecError, ControlMessage, CONTROL_MSG_REQUEST_KEYFRAME};
+pub use video::{
+    fragment_access_unit, reassemble_frame, VideoCodecError, VideoFragment, MAX_VIDEO_FRAG_PAYLOAD,
+    MAX_VIDEO_FRAG_PLAINTEXT, VIDEO_FRAG_HEADER_LEN, VIDEO_FRAG_VERSION,
+};
 
 use serde::Deserialize;
 

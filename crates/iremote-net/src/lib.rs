@@ -16,7 +16,8 @@ pub use connect::{
     ProgressStatus, ProgressStepKind,
 };
 pub use crypto_channel::{
-    ChannelType, CryptoError, CryptoSession, EncryptedPipeChannel, KeyPair, MemoryPipe,
+    ChannelType, CryptoError, CryptoSession, EncryptedPipeChannel, EncryptedUdpChannel, KeyPair,
+    MediaTransport, MemoryPipe,
 };
 pub use punch::{HostCandidate, PunchError, PunchSocket};
 pub use session::SessionMachine;

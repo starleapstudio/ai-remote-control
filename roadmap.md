@@ -107,15 +107,15 @@ Issue #2 AC 勾选；`SendVideoPacket` / `SendInputPacket` 通道抽象可用（
 ## Phase 3 — Issue #3 Win11 采集与硬编发送
 
 **开发分支**：`dev`  
-**详设**：`docs/design/issue-3-win-capture-encode.md`（待写）  
+**详设**：`docs/design/issue-3-win-capture-encode.md`（**已确认 18B/BE，功能已落地，人工延后**）  
 **提交格式示例**：`feat: #3 ...`
 
 ### Checklist — 自动
 
-- [ ] 封包/拆包、关键帧标记、分片边界单测
-- [ ] 码率/帧率档位与「请求关键帧」策略单测
-- [ ] 无可用硬编时返回明确错误（不静默软编）
-- [ ] 采集-编码管线集成测试（CI 允许 `ignore` 无 GPU 环境，但本地/自托管 runner 需跑）
+- [x] 封包/拆包、关键帧标记、分片边界单测
+- [x] 码率/帧率档位与「请求关键帧」策略单测
+- [x] 无可用硬编时返回明确错误（不静默软编）
+- [x] 采集-编码管线集成测试（CI 允许 `ignore` 无 GPU 环境，但本地/自托管 runner 需跑）
 
 ### Checklist — 人工
 

@@ -114,6 +114,31 @@ impl PunchSocket {
         &self.sock
     }
 
+    /// Send an opaque datagram (E2E media / control frames) to `peer`.
+    pub fn send_datagram(&self, peer: SocketAddr, data: &[u8]) -> Result<(), PunchError> {
+        self.sock
+            .send_to(data, peer)
+            .map_err(|e| PunchError::Io(e.to_string()))?;
+        Ok(())
+    }
+
+    /// Non-blocking receive of one datagram. Skips punch/pong keepalives (returns `Ok(None)`).
+    pub fn try_recv_datagram(&self) -> Result<Option<(SocketAddr, Vec<u8>)>, PunchError> {
+        let mut buf = [0u8; 2048];
+        match self.sock.recv_from(&mut buf) {
+            Ok((n, addr)) => {
+                let data = &buf[..n];
+                if data.starts_with(MAGIC_PUNCH) || data.starts_with(MAGIC_PONG) {
+                    // Keep NAT mapping warm; ignore as media.
+                    return Ok(None);
+                }
+                Ok(Some((addr, data.to_vec())))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
+            Err(e) => Err(PunchError::Io(e.to_string())),
+        }
+    }
+
     /// Punch until timeout; returns first confirmed peer address.
     pub fn punch_until(
         &self,

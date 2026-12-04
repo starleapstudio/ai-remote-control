@@ -1,9 +1,10 @@
 use iremote_core::ConnState;
 
-/// Placeholder channel API consumed by media/input modules later.
+/// Data-plane channel API consumed by media/input modules.
 pub trait DataChannel {
     fn send_video_packet(&mut self, data: &[u8]) -> Result<(), String>;
     fn send_input_packet(&mut self, data: &[u8]) -> Result<(), String>;
+    fn send_control_packet(&mut self, data: &[u8]) -> Result<(), String>;
     fn close(&mut self, reason: &str);
 }
 
@@ -33,6 +34,10 @@ impl DataChannel for NullChannel {
     }
 
     fn send_input_packet(&mut self, _data: &[u8]) -> Result<(), String> {
+        Err("channel not connected".into())
+    }
+
+    fn send_control_packet(&mut self, _data: &[u8]) -> Result<(), String> {
         Err("channel not connected".into())
     }
 

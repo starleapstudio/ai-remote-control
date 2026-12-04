@@ -1,5 +1,7 @@
 //! E2E encrypted UDP payload framing (X25519 + HKDF + AES-256-GCM).
 
+use std::net::SocketAddr;
+
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
@@ -10,6 +12,12 @@ use thiserror::Error;
 use x25519_dalek::{PublicKey, StaticSecret};
 
 use crate::channel::DataChannel;
+use crate::punch::{PunchError, PunchSocket};
+
+/// Bidirectional sealed transport (send + non-blocking recv) for encode loops.
+pub trait MediaTransport: DataChannel {
+    fn try_recv_frame(&mut self) -> Result<Option<(ChannelType, Vec<u8>)>, String>;
+}
 
 #[derive(Debug, Error)]
 pub enum CryptoError {
@@ -207,7 +215,93 @@ impl DataChannel for EncryptedPipeChannel {
         Ok(())
     }
 
+    fn send_control_packet(&mut self, data: &[u8]) -> Result<(), String> {
+        let frame = self
+            .session
+            .seal(ChannelType::Control, data)
+            .map_err(|e| e.to_string())?;
+        self.peer.push(frame);
+        Ok(())
+    }
+
     fn close(&mut self, _reason: &str) {}
+}
+
+impl MediaTransport for EncryptedPipeChannel {
+    fn try_recv_frame(&mut self) -> Result<Option<(ChannelType, Vec<u8>)>, String> {
+        self.recv().map_err(|e| e.to_string())
+    }
+}
+
+/// E2E sealed datagrams over the punched UDP socket (production data plane).
+pub struct EncryptedUdpChannel<'a> {
+    session: CryptoSession,
+    punch: &'a PunchSocket,
+    peer: SocketAddr,
+}
+
+impl<'a> EncryptedUdpChannel<'a> {
+    pub fn new(session: CryptoSession, punch: &'a PunchSocket, peer: SocketAddr) -> Self {
+        Self {
+            session,
+            punch,
+            peer,
+        }
+    }
+
+    pub fn peer(&self) -> SocketAddr {
+        self.peer
+    }
+
+    /// Try to open one inbound sealed frame (non-blocking).
+    pub fn try_recv(&mut self) -> Result<Option<(ChannelType, Vec<u8>)>, CryptoError> {
+        match self.punch.try_recv_datagram() {
+            Ok(Some((_addr, data))) => Ok(Some(self.session.open(&data)?)),
+            Ok(None) => Ok(None),
+            Err(PunchError::Io(e)) => Err(CryptoError::Crypto(e)),
+            Err(PunchError::Timeout) => Ok(None),
+        }
+    }
+}
+
+impl DataChannel for EncryptedUdpChannel<'_> {
+    fn send_video_packet(&mut self, data: &[u8]) -> Result<(), String> {
+        let frame = self
+            .session
+            .seal(ChannelType::Video, data)
+            .map_err(|e| e.to_string())?;
+        self.punch
+            .send_datagram(self.peer, &frame)
+            .map_err(|e| e.to_string())
+    }
+
+    fn send_input_packet(&mut self, data: &[u8]) -> Result<(), String> {
+        let frame = self
+            .session
+            .seal(ChannelType::Input, data)
+            .map_err(|e| e.to_string())?;
+        self.punch
+            .send_datagram(self.peer, &frame)
+            .map_err(|e| e.to_string())
+    }
+
+    fn send_control_packet(&mut self, data: &[u8]) -> Result<(), String> {
+        let frame = self
+            .session
+            .seal(ChannelType::Control, data)
+            .map_err(|e| e.to_string())?;
+        self.punch
+            .send_datagram(self.peer, &frame)
+            .map_err(|e| e.to_string())
+    }
+
+    fn close(&mut self, _reason: &str) {}
+}
+
+impl MediaTransport for EncryptedUdpChannel<'_> {
+    fn try_recv_frame(&mut self) -> Result<Option<(ChannelType, Vec<u8>)>, String> {
+        self.try_recv().map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]
