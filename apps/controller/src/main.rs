@@ -8,7 +8,9 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eframe::egui;
-use iremote_app_common::{hostname, load_config, save_config, AppConfig};
+use iremote_app_common::{
+    hostname, init_logging, install_cjk_fonts, load_config, log_dir, save_config, AppConfig,
+};
 use iremote_core::{ClientRole, DeviceSummary, FragmentAssembler, VideoFragment};
 use iremote_input::{
     encode_input_event, map_mac_keycode_to_vk, map_pointer_to_norm, modifier_mask, InputEvent,
@@ -23,6 +25,12 @@ use iremote_net::{
 };
 
 fn main() -> eframe::Result<()> {
+    let _log_guard = init_logging(ClientRole::Controller);
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        "iremote-controller starting"
+    );
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([720.0, 480.0])
@@ -32,7 +40,10 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "IRemote 控制端",
         options,
-        Box::new(|_cc| Ok(Box::new(ControllerApp::new()))),
+        Box::new(|cc| {
+            install_cjk_fonts(&cc.egui_ctx);
+            Ok(Box::new(ControllerApp::new()))
+        }),
     )
 }
 
@@ -187,6 +198,12 @@ impl ControllerApp {
         self.busy = true;
         self.status.clear();
         self.client = ApiClient::new(&self.cfg.server_url);
+        tracing::info!(
+            server = %self.cfg.server_url,
+            user = %self.cfg.username,
+            device_id = %self.cfg.device_id,
+            "login attempt"
+        );
         match self.client.login(
             &self.cfg.username,
             &self.password,
@@ -202,8 +219,12 @@ impl ControllerApp {
                     .client
                     .heartbeat(&self.cfg.device_id, &hostname(), self.role);
                 self.refresh_devices();
+                tracing::info!("login ok");
             }
-            Err(e) => self.status = e.message(),
+            Err(e) => {
+                tracing::warn!(code = e.code(), msg = %e.message(), "login failed");
+                self.status = e.message();
+            }
         }
         self.busy = false;
     }
@@ -211,14 +232,23 @@ impl ControllerApp {
     fn refresh_devices(&mut self) {
         match self.client.list_devices() {
             Ok(list) => {
+                tracing::debug!(count = list.len(), "devices refreshed");
                 self.devices = list;
                 self.status.clear();
             }
-            Err(e) => self.status = e.message(),
+            Err(e) => {
+                tracing::warn!(code = e.code(), msg = %e.message(), "list_devices failed");
+                self.status = e.message();
+            }
         }
     }
 
     fn start_connect(&mut self, device: &DeviceSummary) {
+        tracing::info!(
+            target_id = %device.device_id,
+            target_host = %device.hostname,
+            "start remote connect"
+        );
         let steps = vec![
             ProgressStep {
                 title: "1. 校验在线并获取会话票据".into(),
@@ -287,6 +317,7 @@ impl ControllerApp {
                     p
                 }
                 Err(e) => {
+                    tracing::warn!(code = e.code(), msg = %e.message(), "presence/ticket failed");
                     let _ = tx.send(BgMsg::Progress(ProgressEvent {
                         step: ProgressStepKind::Ticket,
                         status: ProgressStatus::Failed,
@@ -297,14 +328,17 @@ impl ControllerApp {
                 }
             };
             let Some(session_id) = presence.session_id.clone() else {
+                tracing::error!("presence missing session_id");
                 let _ = tx.send(BgMsg::Finished(Err("missing session_id".into())));
                 return;
             };
             let Some(ticket) = presence.session_ticket.clone() else {
+                tracing::error!("presence missing session_ticket");
                 let _ = tx.send(BgMsg::Finished(Err("missing session_ticket".into())));
                 return;
             };
             let Some(access) = client.access_token().map(|s| s.to_string()) else {
+                tracing::error!("missing access_token before connect_controller");
                 let _ = tx.send(BgMsg::Finished(Err("missing access_token".into())));
                 return;
             };
@@ -324,6 +358,7 @@ impl ControllerApp {
             match result {
                 Ok(sess) => {
                     let peer = sess.peer.to_string();
+                    tracing::info!(peer = %peer, session = %sess.session_id, "p2p connected");
                     let (frame_tx, frame_rx) = mpsc::channel::<DecodedFrame>();
                     let (stats_tx, stats_rx) = mpsc::channel::<ControllerStats>();
                     let (input_tx, input_rx) = mpsc::channel::<InputEvent>();
@@ -344,6 +379,7 @@ impl ControllerApp {
                     });
                 }
                 Err(e) => {
+                    tracing::warn!(error = %e, "connect_controller failed");
                     let _ = tx.send(BgMsg::Finished(Err(e.to_string())));
                 }
             }
@@ -436,11 +472,16 @@ fn run_controller_media_session(
         peer,
         ..
     } = sess;
+    tracing::info!(peer = %peer, "controller media session started");
     let mut channel = EncryptedUdpChannel::new(crypto, &punch, peer);
     let mut assembler = FragmentAssembler::new();
     let mut decoder: Box<dyn VideoDecoder> = match create_preferred_decoder() {
-        Ok(d) => d,
-        Err(_) => {
+        Ok(d) => {
+            tracing::info!("video decoder ready");
+            d
+        }
+        Err(e) => {
+            tracing::warn!(err = %e, "preferred decoder failed; using mock");
             // Fall back only when VT init fails at construction; still prefer HW when possible.
             Box::new(iremote_media_mac::MockDecoder::default())
         }
@@ -695,6 +736,7 @@ impl ControllerApp {
         if !self.status.is_empty() {
             ui.colored_label(egui::Color32::YELLOW, &self.status);
         }
+        ui.weak(format!("调试日志：{}", log_dir(self.role).display()));
     }
 
     fn ui_change_password(&mut self, ui: &mut egui::Ui) {

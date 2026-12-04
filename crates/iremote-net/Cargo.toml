@@ -19,3 +19,4 @@ hkdf = "0.12"
 sha2 = "0.10"
 tungstenite = { version = "0.24", default-features = true, features = ["url"] }
 url = "2"
+tracing = "0.1"

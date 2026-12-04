@@ -48,10 +48,47 @@ cargo test --workspace
 
 # 控制端（角色：控制端；v0.1 面向 macOS）
 cargo run -p iremote-controller
-
-# 被控端（角色：被控端；v0.1 面向 Win11）
-cargo run -p iremote-agent
 ```
+
+### Windows 被控端（无需本机安装 Rust）
+
+CI（`package-windows-agent`）会在 `windows-latest` 上打出 release zip，Artifacts 名：`iremote-agent-windows-x64`。
+
+1. 打开最新成功的 GitHub Actions 运行页 → Artifacts → 下载 zip  
+2. 解压后运行 `iremote-agent.exe`（说明见包内 `README.txt`）  
+3. 本机有 Rust 时也可本地打包：`powershell -File scripts/package_agent_win.ps1`
+
+### 真机调试日志
+
+两端启动时会把日志持久化到磁盘（按天滚动），同时输出到 stderr。
+
+| 端 | 日志目录 |
+|---|---|
+| 控制端 (macOS) | `~/Library/Application Support/com.starleapstudio.IRemote-controller/logs/` |
+| 被控端 (Windows) | `%LOCALAPPDATA%\starleapstudio\IRemote-agent\logs\` |
+
+级别默认 `info`。需要更细日志时，在**启动进程的同一终端**里先设环境变量再启动（设完后只对本次进程生效）：
+
+```bash
+# macOS 控制端（当前终端）
+export IREMOTE_LOG=debug
+cargo run -p iremote-controller
+# 或：IREMOTE_LOG=debug cargo run -p iremote-controller
+```
+
+```powershell
+# Windows 被控端（PowerShell，在 exe 所在目录）
+$env:IREMOTE_LOG = "debug"
+.\iremote-agent.exe
+```
+
+```bat
+REM Windows 被控端（cmd）
+set IREMOTE_LOG=debug
+iremote-agent.exe
+```
+
+也可用 `RUST_LOG=debug`（效果相同）。改完后必须重新启动客户端；界面状态页会显示日志目录。
 
 ### 契约冒烟
 

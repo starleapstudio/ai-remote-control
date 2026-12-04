@@ -17,3 +17,4 @@ iremote-media-win = { path = "../../crates/iremote-media-win" }
 iremote-input = { path = "../../crates/iremote-input" }
 eframe = { version = "0.29", default-features = true }
 egui = "0.29"
+tracing = "0.1"

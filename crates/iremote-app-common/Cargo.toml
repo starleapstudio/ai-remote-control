@@ -8,8 +8,12 @@ description = "Shared desktop app helpers (config, device id)"
 [dependencies]
 iremote-core = { path = "../iremote-core" }
 iremote-net = { path = "../iremote-net" }
+egui = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 directories = "5"
 hostname = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"

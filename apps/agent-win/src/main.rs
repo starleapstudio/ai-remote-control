@@ -10,7 +10,9 @@ use std::thread;
 use std::time::Duration;
 
 use eframe::egui;
-use iremote_app_common::{hostname, load_config, save_config, AppConfig};
+use iremote_app_common::{
+    hostname, init_logging, install_cjk_fonts, load_config, log_dir, save_config, AppConfig,
+};
 use iremote_core::{ClientRole, ControlMessage};
 use iremote_input::{decode_input_event, InputInjector, MockInjector};
 use iremote_media_win::{open_pipeline_after_probe, DynEncodePipeline, QualityTier};
@@ -34,25 +36,29 @@ fn run_agent_media_session(
         machine: _,
     } = sess;
 
+    tracing::info!(peer = %peer, "agent media session started");
     let mut channel = EncryptedUdpChannel::new(crypto, &punch, peer);
-    let mut pipe: Option<DynEncodePipeline> =
-        match open_pipeline_after_probe(QualityTier::default_tier()) {
-            Ok(p) => {
-                let info = p.encoder_info().clone();
-                let _ = tx.send(AcceptMsg::Media(format!(
-                    "采集编码已启动 ({}/{})",
-                    info.api, info.name
-                )));
-                Some(p)
-            }
-            Err(e) => {
-                let _ = tx.send(AcceptMsg::Media(format!(
-                    "视频未启动 ({}) — 不回落软编；仍接收键鼠",
-                    e.code()
-                )));
-                None
-            }
-        };
+    let mut pipe: Option<DynEncodePipeline> = match open_pipeline_after_probe(
+        QualityTier::default_tier(),
+    ) {
+        Ok(p) => {
+            let info = p.encoder_info().clone();
+            tracing::info!(api = %info.api, name = %info.name, "capture/encode pipeline ready");
+            let _ = tx.send(AcceptMsg::Media(format!(
+                "采集编码已启动 ({}/{})",
+                info.api, info.name
+            )));
+            Some(p)
+        }
+        Err(e) => {
+            tracing::warn!(code = e.code(), err = %e, "video pipeline unavailable (no software fallback)");
+            let _ = tx.send(AcceptMsg::Media(format!(
+                "视频未启动 ({}) — 不回落软编；仍接收键鼠",
+                e.code()
+            )));
+            None
+        }
+    };
 
     #[cfg(windows)]
     let mut injector: Box<dyn InputInjector> = Box::new(iremote_input::WinInjector::new());
@@ -100,14 +106,28 @@ fn run_agent_media_session(
     let _ = injector.release_all();
     if let Some(pipe) = pipe.as_ref() {
         let stats = pipe.stats();
+        tracing::info!(
+            frames = stats.frames_out,
+            keyframes = stats.keyframes,
+            bytes = stats.bytes_out,
+            "agent media session stopped"
+        );
         let _ = tx.send(AcceptMsg::Media(format!(
             "媒体停止 frames={} keyframes={} bytes={}",
             stats.frames_out, stats.keyframes, stats.bytes_out
         )));
+    } else {
+        tracing::info!("agent media session stopped (no video pipeline)");
     }
 }
 
 fn main() -> eframe::Result<()> {
+    let _log_guard = init_logging(ClientRole::Agent);
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        "iremote-agent starting"
+    );
+
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([520.0, 420.0])
@@ -117,7 +137,10 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "IRemote 被控端",
         options,
-        Box::new(|_cc| Ok(Box::new(AgentApp::new()))),
+        Box::new(|cc| {
+            install_cjk_fonts(&cc.egui_ctx);
+            Ok(Box::new(AgentApp::new()))
+        }),
     )
 }
 
@@ -230,6 +253,7 @@ impl AgentApp {
                 refresh_token: refresh,
                 expires_in: 900,
             });
+            tracing::info!(device_id = %device_id, "accept loop started");
             while !stop.load(Ordering::SeqCst) {
                 let _ = tx.send(AcceptMsg::Waiting("信令已就绪，等待控制端发起连接…".into()));
                 let token = client
@@ -238,6 +262,7 @@ impl AgentApp {
                     .unwrap_or_else(|| access.clone());
                 match accept_agent(&server, &token, &device_id, Duration::from_secs(30), |_| {}) {
                     Ok(sess) => {
+                        tracing::info!(peer = %sess.peer, session = %sess.session_id, "accepted controller");
                         let _ = tx.send(AcceptMsg::Connected(format!(
                             "已连接控制端 peer={}",
                             sess.peer
@@ -248,14 +273,16 @@ impl AgentApp {
                     Err(e) => {
                         let msg = e.to_string();
                         if msg.contains("signal_timeout") {
-                            // idle wait timeout — loop again
+                            tracing::debug!("accept wait timed out; retrying");
                             continue;
                         }
+                        tracing::warn!(error = %msg, "accept_agent failed");
                         let _ = tx.send(AcceptMsg::Failed(msg));
                         thread::sleep(Duration::from_secs(2));
                     }
                 }
             }
+            tracing::info!("accept loop stopped");
         });
     }
 
@@ -308,13 +335,20 @@ impl AgentApp {
         let device_id = self.cfg.device_id.clone();
         let host = hostname();
         let role = self.role;
+        tracing::info!(device_id = %device_id, host = %host, "heartbeat loop starting");
         thread::spawn(move || {
             while !stop.load(Ordering::SeqCst) {
                 if let Err(e) = client.heartbeat(&device_id, &host, role) {
+                    tracing::warn!(code = e.code(), err = %e, "heartbeat failed");
                     // try refresh once
                     if e.code() == "unauthorized" {
-                        let _ = client.refresh();
-                        let _ = client.heartbeat(&device_id, &host, role);
+                        match client.refresh() {
+                            Ok(_) => tracing::info!("token refreshed after unauthorized heartbeat"),
+                            Err(re) => tracing::warn!(err = %re, "token refresh failed"),
+                        }
+                        if let Err(e2) = client.heartbeat(&device_id, &host, role) {
+                            tracing::warn!(code = e2.code(), err = %e2, "heartbeat retry failed");
+                        }
                     }
                 }
                 for _ in 0..15 {
@@ -324,6 +358,7 @@ impl AgentApp {
                     thread::sleep(Duration::from_secs(1));
                 }
             }
+            tracing::info!("heartbeat loop stopped");
         });
         self.online = true;
     }
@@ -332,6 +367,12 @@ impl AgentApp {
         self.busy = true;
         self.status_line.clear();
         self.client = ApiClient::new(&self.cfg.server_url);
+        tracing::info!(
+            server = %self.cfg.server_url,
+            user = %self.cfg.username,
+            device_id = %self.cfg.device_id,
+            "login attempt"
+        );
         match self.client.login(
             &self.cfg.username,
             &self.password,
@@ -345,8 +386,12 @@ impl AgentApp {
                 self.start_accept_loop();
                 self.screen = Screen::Status;
                 self.status_line = "已登录，正在保持在线".into();
+                tracing::info!("login ok");
             }
-            Err(e) => self.status_line = e.message(),
+            Err(e) => {
+                tracing::warn!(code = e.code(), err = %e, "login failed");
+                self.status_line = e.message();
+            }
         }
         self.busy = false;
     }
@@ -355,6 +400,7 @@ impl AgentApp {
         self.busy = true;
         self.status_line.clear();
         self.client = ApiClient::new(&self.cfg.server_url);
+        tracing::info!(user = %self.cfg.username, "register attempt");
         match self.client.register(&self.cfg.username, &self.password) {
             Ok(_) => {
                 // register returns tokens but windows needs device binding via login
@@ -371,16 +417,24 @@ impl AgentApp {
                         self.start_accept_loop();
                         self.screen = Screen::Status;
                         self.status_line = "注册并登录成功".into();
+                        tracing::info!("register+login ok");
                     }
-                    Err(e) => self.status_line = e.message(),
+                    Err(e) => {
+                        tracing::warn!(code = e.code(), err = %e, "post-register login failed");
+                        self.status_line = e.message();
+                    }
                 }
             }
-            Err(e) => self.status_line = e.message(),
+            Err(e) => {
+                tracing::warn!(code = e.code(), err = %e, "register failed");
+                self.status_line = e.message();
+            }
         }
         self.busy = false;
     }
 
     fn logout(&mut self) {
+        tracing::info!("logout");
         self.stop_accept();
         self.stop_heartbeat();
         self.client.clear_tokens();
@@ -560,6 +614,7 @@ impl AgentApp {
             "硬编探测： {:?}",
             iremote_media_win::probe_hw_encoder()
         ));
+        ui.weak(format!("调试日志：{}", log_dir(self.role).display()));
     }
 
     fn ui_change_password(&mut self, ui: &mut egui::Ui) {

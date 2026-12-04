@@ -74,6 +74,16 @@ fn wait_msg(
     Err(ConnectError::Msg("signal_timeout".into()))
 }
 
+fn emit_progress(on_progress: &mut impl FnMut(ProgressEvent), ev: ProgressEvent) {
+    tracing::info!(
+        step = ?ev.step,
+        status = ?ev.status,
+        detail = %ev.detail,
+        "p2p progress"
+    );
+    on_progress(ev);
+}
+
 /// Controller-side connect after presence ticket is obtained.
 pub fn connect_controller(
     http_base: &str,
@@ -89,18 +99,24 @@ pub fn connect_controller(
         .begin_signaling(session_id.to_string())
         .map_err(ConnectError::Msg)?;
 
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Signaling,
-        status: ProgressStatus::Running,
-        detail: "连接信令服务…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Signaling,
+            status: ProgressStatus::Running,
+            detail: "连接信令服务…".into(),
+        },
+    );
     let mut ws = SignalingSocket::connect(http_base, access_token, local_device_id)
         .map_err(|e| ConnectError::Msg(e.to_string()))?;
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Signaling,
-        status: ProgressStatus::Done,
-        detail: "信令已连接".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Signaling,
+            status: ProgressStatus::Done,
+            detail: "信令已连接".into(),
+        },
+    );
 
     let kp = KeyPair::generate();
     let mut seq = 1u64;
@@ -114,11 +130,14 @@ pub fn connect_controller(
     ))
     .map_err(|e| ConnectError::Msg(e.to_string()))?;
 
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Candidates,
-        status: ProgressStatus::Running,
-        detail: "等待 answer 与候选…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Candidates,
+            status: ProgressStatus::Running,
+            detail: "等待 answer 与候选…".into(),
+        },
+    );
 
     let answer = wait_msg(
         &mut ws,
@@ -185,32 +204,44 @@ pub fn connect_controller(
         // fallback try common localhost with answered nothing — fail clearly
         return Err(ConnectError::Msg("no peer candidates".into()));
     }
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Candidates,
-        status: ProgressStatus::Done,
-        detail: format!("已交换候选（对端 {} 个）", peer_addrs.len()),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Candidates,
+            status: ProgressStatus::Done,
+            detail: format!("已交换候选（对端 {} 个）", peer_addrs.len()),
+        },
+    );
 
     machine.begin_punching().map_err(ConnectError::Msg)?;
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Punch,
-        status: ProgressStatus::Running,
-        detail: "P2P 打洞中…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Punch,
+            status: ProgressStatus::Running,
+            detail: "P2P 打洞中…".into(),
+        },
+    );
     let peer = punch
         .punch_until(session_id, &peer_addrs, Duration::from_secs(10))
         .map_err(|e| ConnectError::Msg(e.to_string()))?;
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Punch,
-        status: ProgressStatus::Done,
-        detail: format!("打洞成功: {peer}"),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Punch,
+            status: ProgressStatus::Done,
+            detail: format!("打洞成功: {peer}"),
+        },
+    );
 
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Crypto,
-        status: ProgressStatus::Running,
-        detail: "派生会话密钥…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Crypto,
+            status: ProgressStatus::Running,
+            detail: "派生会话密钥…".into(),
+        },
+    );
     let key = kp.derive_session_key(&peer_pub, session_id);
     let crypto = CryptoSession::new(key, session_id);
     machine.mark_connected().map_err(ConnectError::Msg)?;
@@ -235,16 +266,22 @@ pub fn connect_controller(
         reason: None,
         nonce: None,
     });
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Crypto,
-        status: ProgressStatus::Done,
-        detail: "加密通道已建立".into(),
-    });
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::MediaWait,
-        status: ProgressStatus::Done,
-        detail: "媒体通道就绪，等待首帧…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Crypto,
+            status: ProgressStatus::Done,
+            detail: "加密通道已建立".into(),
+        },
+    );
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::MediaWait,
+            status: ProgressStatus::Done,
+            detail: "媒体通道就绪，等待首帧…".into(),
+        },
+    );
 
     ws.close();
     assert_eq!(machine.state(), ConnState::Connected);
@@ -267,11 +304,14 @@ pub fn accept_agent(
 ) -> Result<EstablishedSession, ConnectError> {
     let mut ws = SignalingSocket::connect(http_base, access_token, local_device_id)
         .map_err(|e| ConnectError::Msg(e.to_string()))?;
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Signaling,
-        status: ProgressStatus::Done,
-        detail: "被控端信令已就绪，等待控制端…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Signaling,
+            status: ProgressStatus::Done,
+            detail: "被控端信令已就绪，等待控制端…".into(),
+        },
+    );
 
     let offer = wait_msg(&mut ws, |m| m.kind == "conn_offer", timeout)?;
     let session_id = offer.session_id.clone();
@@ -341,11 +381,14 @@ pub fn accept_agent(
         .map_err(|e| ConnectError::Msg(e.to_string()))?;
     }
 
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Candidates,
-        status: ProgressStatus::Running,
-        detail: "交换候选…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Candidates,
+            status: ProgressStatus::Running,
+            detail: "交换候选…".into(),
+        },
+    );
     let mut peer_addrs = Vec::new();
     let deadline = std::time::Instant::now() + Duration::from_secs(3);
     while std::time::Instant::now() < deadline {
@@ -363,35 +406,47 @@ pub fn accept_agent(
     if peer_addrs.is_empty() {
         return Err(ConnectError::Msg("no peer candidates".into()));
     }
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Candidates,
-        status: ProgressStatus::Done,
-        detail: format!("候选就绪 {}", peer_addrs.len()),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Candidates,
+            status: ProgressStatus::Done,
+            detail: format!("候选就绪 {}", peer_addrs.len()),
+        },
+    );
 
     machine.begin_punching().map_err(ConnectError::Msg)?;
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Punch,
-        status: ProgressStatus::Running,
-        detail: "打洞中…".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Punch,
+            status: ProgressStatus::Running,
+            detail: "打洞中…".into(),
+        },
+    );
     let peer = punch
         .punch_until(&session_id, &peer_addrs, Duration::from_secs(10))
         .map_err(|e| ConnectError::Msg(e.to_string()))?;
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Punch,
-        status: ProgressStatus::Done,
-        detail: format!("打洞成功: {peer}"),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Punch,
+            status: ProgressStatus::Done,
+            detail: format!("打洞成功: {peer}"),
+        },
+    );
 
     let key = kp.derive_session_key(&peer_pub, &session_id);
     let crypto = CryptoSession::new(key, session_id.clone());
     machine.mark_connected().map_err(ConnectError::Msg)?;
-    on_progress(ProgressEvent {
-        step: ProgressStepKind::Crypto,
-        status: ProgressStatus::Done,
-        detail: "加密通道已建立；正在被控制".into(),
-    });
+    emit_progress(
+        &mut on_progress,
+        ProgressEvent {
+            step: ProgressStepKind::Crypto,
+            status: ProgressStatus::Done,
+            detail: "加密通道已建立；正在被控制".into(),
+        },
+    );
     ws.close();
     Ok(EstablishedSession {
         session_id,
