@@ -60,4 +60,14 @@ mod tests {
         assert_eq!(nals[0], &[0x67, 0x42, 0x00]);
         assert_eq!(nals[1], &[0x68, 0xce]);
     }
+
+    #[test]
+    fn annex_b_roundtrip_via_avcc() {
+        let nals: [&[u8]; 2] = [&[0x67, 0x42], &[0x65, 0x88, 0x99]];
+        let avcc = to_avcc(&nals);
+        assert_eq!(&avcc[..4], &2u32.to_be_bytes());
+        assert_eq!(&avcc[4..6], nals[0]);
+        assert_eq!(&avcc[6..10], &3u32.to_be_bytes());
+        assert_eq!(&avcc[10..], nals[1]);
+    }
 }
