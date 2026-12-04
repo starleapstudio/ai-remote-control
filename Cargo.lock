@@ -1750,6 +1750,7 @@ dependencies = [
  "egui",
  "iremote-app-common",
  "iremote-core",
+ "iremote-input",
  "iremote-media-win",
  "iremote-net",
 ]
@@ -1775,6 +1776,8 @@ dependencies = [
  "egui",
  "iremote-app-common",
  "iremote-core",
+ "iremote-input",
+ "iremote-media-mac",
  "iremote-net",
 ]
 
@@ -1800,11 +1803,18 @@ version = "0.1.0"
 dependencies = [
  "iremote-core",
  "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "windows 0.58.0",
 ]
 
 [[package]]
 name = "iremote-media-mac"
 version = "0.1.0"
+dependencies = [
+ "iremote-core",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "iremote-media-win"

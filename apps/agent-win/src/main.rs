@@ -11,14 +11,18 @@ use std::time::Duration;
 
 use eframe::egui;
 use iremote_app_common::{hostname, load_config, save_config, AppConfig};
-use iremote_core::ClientRole;
+use iremote_core::{ClientRole, ControlMessage};
+use iremote_input::{decode_input_event, InputInjector, MockInjector};
 use iremote_media_win::{
-    open_pipeline_after_probe, run_encode_loop, QualityTier,
+    open_pipeline_after_probe, EncodePipeline, MockCapture, MockHwEncoder, QualityTier,
 };
-use iremote_net::{accept_agent, ApiClient, EncryptedUdpChannel, EstablishedSession};
+use iremote_net::{
+    accept_agent, ApiClient, ChannelType, DataChannel, EncryptedUdpChannel, EstablishedSession,
+    MediaTransport,
+};
 
-/// After P2P connect: probe HW encoder and stream fragments until `stop`.
-/// No software fallback — `no_hw_encoder` keeps the session without video.
+/// After P2P connect: optional video encode + input injection until `stop`.
+/// No software encode fallback — `no_hw_encoder` keeps session without video.
 fn run_agent_media_session(
     sess: EstablishedSession,
     stop: &Arc<AtomicBool>,
@@ -32,35 +36,76 @@ fn run_agent_media_session(
         machine: _,
     } = sess;
 
-    match open_pipeline_after_probe(QualityTier::default_tier()) {
-        Ok(mut pipe) => {
-            let info = pipe.encoder_info().clone();
-            let _ = tx.send(AcceptMsg::Media(format!(
-                "采集编码已启动 ({}/{})",
-                info.api, info.name
-            )));
-            let mut channel = EncryptedUdpChannel::new(crypto, &punch, peer);
-            match run_encode_loop(&mut pipe, &mut channel, stop) {
-                Ok(stats) => {
-                    let _ = tx.send(AcceptMsg::Media(format!(
-                        "媒体停止 frames={} keyframes={} bytes={}",
-                        stats.frames_out, stats.keyframes, stats.bytes_out
-                    )));
+    let mut channel = EncryptedUdpChannel::new(crypto, &punch, peer);
+    let mut pipe: Option<EncodePipeline<MockCapture, MockHwEncoder>> =
+        match open_pipeline_after_probe(QualityTier::default_tier()) {
+            Ok(p) => {
+                let info = p.encoder_info().clone();
+                let _ = tx.send(AcceptMsg::Media(format!(
+                    "采集编码已启动 ({}/{})",
+                    info.api, info.name
+                )));
+                Some(p)
+            }
+            Err(e) => {
+                let _ = tx.send(AcceptMsg::Media(format!(
+                    "视频未启动 ({}) — 不回落软编；仍接收键鼠",
+                    e.code()
+                )));
+                None
+            }
+        };
+
+    #[cfg(windows)]
+    let mut injector: Box<dyn InputInjector> = Box::new(iremote_input::WinInjector::new());
+    #[cfg(not(windows))]
+    let mut injector: Box<dyn InputInjector> = Box::new(MockInjector::new(1920, 1080));
+
+    while !stop.load(Ordering::SeqCst) {
+        while let Ok(Some((ct, payload))) = channel.try_recv_frame() {
+            match ct {
+                ChannelType::Input => match decode_input_event(&payload) {
+                    Ok(ev) => {
+                        if let Err(e) = injector.inject(&ev) {
+                            let _ = tx.send(AcceptMsg::Media(format!("注入失败: {e}")));
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(AcceptMsg::Media(format!("input 解码失败: {e}")));
+                    }
+                },
+                ChannelType::Control => {
+                    if let Ok(ControlMessage::RequestKeyframe { .. }) =
+                        ControlMessage::decode(&payload)
+                    {
+                        if let Some(p) = pipe.as_mut() {
+                            p.request_keyframe();
+                        }
+                    }
                 }
-                Err(e) => {
-                    let _ = tx.send(AcceptMsg::Failed(format!("媒体管线错误: {e}")));
-                }
+                ChannelType::Video => {}
             }
         }
-        Err(e) => {
-            let _ = tx.send(AcceptMsg::Media(format!(
-                "视频未启动 ({}) — 不回落软编",
-                e.code()
-            )));
-            while !stop.load(Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(200));
-            }
+
+        if let Some(pipe) = pipe.as_mut() {
+            let _ = pipe.tick(&mut |pkt| {
+                channel
+                    .send_video_packet(pkt)
+                    .map_err(iremote_media_win::MediaError::Sink)
+            });
+        } else {
+            thread::sleep(Duration::from_millis(5));
         }
+        thread::sleep(Duration::from_millis(1));
+    }
+
+    let _ = injector.release_all();
+    if let Some(pipe) = pipe.as_ref() {
+        let stats = pipe.stats();
+        let _ = tx.send(AcceptMsg::Media(format!(
+            "媒体停止 frames={} keyframes={} bytes={}",
+            stats.frames_out, stats.keyframes, stats.bytes_out
+        )));
     }
 }
 

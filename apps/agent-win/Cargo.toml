@@ -14,5 +14,6 @@ iremote-core = { path = "../../crates/iremote-core" }
 iremote-net = { path = "../../crates/iremote-net" }
 iremote-app-common = { path = "../../crates/iremote-app-common" }
 iremote-media-win = { path = "../../crates/iremote-media-win" }
+iremote-input = { path = "../../crates/iremote-input" }
 eframe = { version = "0.29", default-features = true }
 egui = "0.29"

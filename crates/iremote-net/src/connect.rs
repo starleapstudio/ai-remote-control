@@ -242,8 +242,8 @@ pub fn connect_controller(
     });
     on_progress(ProgressEvent {
         step: ProgressStepKind::MediaWait,
-        status: ProgressStatus::Skipped,
-        detail: "等待视频流（#3/#4）".into(),
+        status: ProgressStatus::Done,
+        detail: "媒体通道就绪，等待首帧…".into(),
     });
 
     ws.close();

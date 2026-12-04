@@ -133,13 +133,13 @@ Issue #3 AC 勾选；输出码流可被 Phase 4 解码器消费。
 ## Phase 4 — Issue #4 macOS 解码渲染与键鼠 ↔ Win 注入
 
 **开发分支**：`dev`  
-**详设**：`docs/design/issue-4-mac-decode-input.md`（待写）  
+**详设**：`docs/design/issue-4-mac-decode-input.md`（**已确认并实现，人工延后**）  
 **提交格式示例**：`feat: #4 ...`
 
 ### Checklist — 自动
 
-- [ ] 分片重组、坏包丢帧、坐标映射、键码转换单测
-- [ ] 输入协议编解码与 seq 处理测试通过
+- [x] 分片重组、坏包丢帧、坐标映射、键码转换单测
+- [x] 输入协议编解码与 seq 处理测试通过
 
 ### Checklist — 人工
 

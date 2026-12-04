@@ -1,38 +1,21 @@
-//! Input event stubs aligned with `contracts/input/input-events.md`.
+//! Keyboard/mouse protocol, coordinate mapping, and injection helpers.
 
-use serde::{Deserialize, Serialize};
+mod inject;
+mod keymap;
+mod mapping;
+mod protocol;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub enum MouseType {
-    Move,
-    Down,
-    Up,
-    Wheel,
-}
+pub use inject::{InjectError, InputInjector, MockInjector};
+pub use keymap::{
+    map_mac_keycode_to_vk, modifier_mask, MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, VK_UNSUPPORTED,
+};
+pub use mapping::{
+    clamp_norm, content_letterbox, map_pointer_to_norm, norm_to_pixel, LetterboxRect,
+};
+pub use protocol::{
+    decode_input_event, encode_input_event, InputEvent, KeyType, MouseButton, MouseEvent, MouseType,
+    PressedKeys,
+};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct MouseEvent {
-    pub seq: u64,
-    pub timestamp_ms: u64,
-    #[serde(rename = "type")]
-    pub mouse_type: MouseType,
-    pub norm_x: f64,
-    pub norm_y: f64,
-}
-
-/// Clamp normalized coordinates into `[0.0, 1.0]`.
-pub fn clamp_norm(x: f64, y: f64) -> (f64, f64) {
-    (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clamp_norm_works() {
-        assert_eq!(clamp_norm(-1.0, 2.0), (0.0, 1.0));
-        assert_eq!(clamp_norm(0.3, 0.7), (0.3, 0.7));
-    }
-}
+#[cfg(windows)]
+pub use inject::WinInjector;
